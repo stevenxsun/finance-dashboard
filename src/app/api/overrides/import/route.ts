@@ -1,0 +1,106 @@
+import { randomUUID } from "node:crypto";
+import { NextResponse, type NextRequest } from "next/server";
+import { eq } from "drizzle-orm";
+import { z } from "zod";
+import { apiError } from "@/lib/api-helpers";
+import { getDb } from "@/lib/db/client";
+import { accounts, categoryEdits, merchantRules, transactions } from "@/lib/db/schema";
+import { getOrCreateCategory } from "@/lib/edits";
+import { INTERNAL_CATEGORY } from "@/lib/holistic";
+import { merchantKey } from "@/lib/merchant";
+
+const schema = z.object({
+  version: z.number(),
+  customCategories: z.array(z.string()).default([]),
+  merchantRules: z
+    .array(z.object({ accountSlug: z.string(), merchantKey: z.string(), categoryName: z.string() }))
+    .default([]),
+  singleOverrides: z
+    .array(z.object({ sourceHash: z.string(), categoryName: z.string() }))
+    .default([]),
+});
+
+export async function POST(request: NextRequest) {
+  try {
+    const parsed = schema.safeParse(await request.json().catch(() => null));
+    if (!parsed.success) return NextResponse.json({ error: "Invalid overrides file" }, { status: 400 });
+    const db = getDb();
+    const groupId = randomUUID();
+    let rulesApplied = 0;
+    let overridesApplied = 0;
+    let overridesMissing = 0;
+
+    for (const name of parsed.data.customCategories) await getOrCreateCategory(name);
+
+    const acctRows = await db.select().from(accounts);
+    const acctBySlug = new Map(acctRows.map((a) => [a.slug, a]));
+
+    for (const rule of parsed.data.merchantRules) {
+      const account = acctBySlug.get(rule.accountSlug);
+      if (!account) continue;
+      const category = await getOrCreateCategory(rule.categoryName);
+      await db
+        .insert(merchantRules)
+        .values({ accountId: account.id, merchantKey: rule.merchantKey, categoryId: category.id, source: "import" })
+        .onConflictDoUpdate({
+          target: [merchantRules.accountId, merchantRules.merchantKey],
+          set: { categoryId: category.id, source: "import" },
+        });
+      const candidates = await db
+        .select()
+        .from(transactions)
+        .where(eq(transactions.accountId, account.id));
+      for (const tx of candidates) {
+        if (merchantKey(tx.merchant) !== rule.merchantKey || tx.hasSingleOverride || tx.categoryId === category.id) continue;
+        await db
+          .update(transactions)
+          .set({ categoryId: category.id, isInternal: category.name === INTERNAL_CATEGORY, updatedAt: new Date() })
+          .where(eq(transactions.id, tx.id));
+        await db.insert(categoryEdits).values({
+          transactionId: tx.id,
+          scope: "import",
+          groupId,
+          prevCategoryId: tx.categoryId,
+          newCategoryId: category.id,
+        });
+        rulesApplied += 1;
+      }
+    }
+
+    for (const override of parsed.data.singleOverrides) {
+      const txRows = await db
+        .select()
+        .from(transactions)
+        .where(eq(transactions.sourceHash, override.sourceHash))
+        .limit(1);
+      const tx = txRows[0];
+      if (!tx) {
+        overridesMissing += 1;
+        continue;
+      }
+      const category = await getOrCreateCategory(override.categoryName);
+      if (tx.categoryId === category.id && tx.hasSingleOverride) continue;
+      await db
+        .update(transactions)
+        .set({
+          categoryId: category.id,
+          isInternal: category.name === INTERNAL_CATEGORY,
+          hasSingleOverride: true,
+          updatedAt: new Date(),
+        })
+        .where(eq(transactions.id, tx.id));
+      await db.insert(categoryEdits).values({
+        transactionId: tx.id,
+        scope: "import",
+        groupId,
+        prevCategoryId: tx.categoryId,
+        newCategoryId: category.id,
+      });
+      overridesApplied += 1;
+    }
+
+    return NextResponse.json({ rulesApplied, overridesApplied, overridesMissing });
+  } catch (error) {
+    return apiError(error);
+  }
+}

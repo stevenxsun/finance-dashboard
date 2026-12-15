@@ -1,0 +1,52 @@
+import { type NextRequest } from "next/server";
+import { apiError } from "@/lib/api-helpers";
+import { listTransactions } from "@/lib/queries";
+
+function csvCell(value: string | number | boolean): string {
+  const s = String(value);
+  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+export async function GET(request: NextRequest) {
+  try {
+    const p = request.nextUrl.searchParams;
+    const { rows } = await listTransactions({
+      from: p.get("from") ?? undefined,
+      to: p.get("to") ?? undefined,
+      accountSlug: p.get("account") ?? undefined,
+      operatingOnly: p.get("operating") === "1",
+      search: p.get("q") ?? undefined,
+      categoryId: p.get("category") ?? undefined,
+      merchant: p.get("merchant") ?? undefined,
+      type: p.get("type") === "debit" || p.get("type") === "credit" ? (p.get("type") as "debit" | "credit") : undefined,
+      editedOnly: p.get("edited") === "1",
+      page: 1,
+      pageSize: 10000,
+    });
+    const header = "date,account,description,merchant,category,original_category,type,amount,balance,edited";
+    const lines = rows.map((r) =>
+      [
+        r.date,
+        r.accountName,
+        r.description,
+        r.merchant,
+        r.categoryName,
+        r.originalCategoryName,
+        r.isDebit ? "debit" : "credit",
+        (r.amountCents / 100).toFixed(2),
+        r.balanceCents === null ? "" : (r.balanceCents / 100).toFixed(2),
+        r.categoryId !== r.originalCategoryId ? "yes" : "no",
+      ]
+        .map(csvCell)
+        .join(","),
+    );
+    return new Response([header, ...lines].join("\n"), {
+      headers: {
+        "Content-Type": "text/csv; charset=utf-8",
+        "Content-Disposition": 'attachment; filename="transactions.csv"',
+      },
+    });
+  } catch (error) {
+    return apiError(error);
+  }
+}

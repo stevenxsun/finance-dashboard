@@ -1,0 +1,154 @@
+import Link from "next/link";
+import DbError from "@/components/DbError";
+import FiltersBar from "@/components/FiltersBar";
+import CategoryEditor from "@/components/CategoryEditor";
+import UndoButton from "@/components/UndoButton";
+import { DatabaseNotConfiguredError } from "@/lib/db/client";
+import { parseFilters } from "@/lib/filter-params";
+import { formatSigned } from "@/lib/format";
+import { listCategories, listTransactions } from "@/lib/queries";
+
+export const dynamic = "force-dynamic";
+
+function getParam(params: Record<string, string | string[] | undefined>, key: string): string | undefined {
+  const v = params[key];
+  return Array.isArray(v) ? v[0] : v;
+}
+
+export default async function TransactionsPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const params = await searchParams;
+  const filters = parseFilters(params);
+  const page = Math.max(1, Number(getParam(params, "page") ?? "1") || 1);
+  const search = getParam(params, "q");
+  const categoryId = getParam(params, "category");
+  const merchant = getParam(params, "merchant");
+  const typeParam = getParam(params, "type");
+  const editedOnly = getParam(params, "edited") === "1";
+  try {
+    const categories = await listCategories();
+    const { rows, total, pageSize } = await listTransactions({
+      ...filters,
+      search,
+      categoryId,
+      merchant,
+      type: typeParam === "debit" || typeParam === "credit" ? typeParam : undefined,
+      editedOnly,
+      page,
+    });
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+    const baseParams = new URLSearchParams();
+    if (filters.from) baseParams.set("from", filters.from);
+    if (filters.to) baseParams.set("to", filters.to);
+    if (filters.account !== "all") baseParams.set("account", filters.account);
+    if (filters.operating) baseParams.set("operating", "1");
+    if (search) baseParams.set("q", search);
+    if (categoryId) baseParams.set("category", categoryId);
+    if (merchant) baseParams.set("merchant", merchant);
+    if (typeParam) baseParams.set("type", typeParam);
+    if (editedOnly) baseParams.set("edited", "1");
+    const pageHref = (p: number) => {
+      const s = new URLSearchParams(baseParams);
+      s.set("page", String(p));
+      return `/transactions?${s.toString()}`;
+    };
+    const exportHref = `/api/export/transactions?${baseParams.toString()}`;
+    const categoryNames = categories.map((c) => c.name);
+
+    return (
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className="text-2xl font-semibold">Transactions</h1>
+          <span className="text-sm text-neutral-500">{total.toLocaleString()} matching</span>
+          <span className="ml-auto flex gap-2">
+            <UndoButton />
+            <a href={exportHref} className="rounded-md border border-neutral-300 px-3 py-1.5 text-sm dark:border-neutral-700">Export CSV</a>
+          </span>
+        </div>
+        <FiltersBar base="/transactions" values={filters} />
+        <form method="get" action="/transactions" className="flex flex-wrap items-end gap-2 rounded-lg border border-neutral-200 p-3 text-sm dark:border-neutral-800">
+          {filters.from && <input type="hidden" name="from" value={filters.from} />}
+          {filters.to && <input type="hidden" name="to" value={filters.to} />}
+          <input type="hidden" name="account" value={filters.account} />
+          {filters.operating && <input type="hidden" name="operating" value="1" />}
+          <label className="flex flex-col gap-1">
+            <span className="text-xs text-neutral-500">Search</span>
+            <input name="q" defaultValue={search ?? ""} placeholder="Description or merchant" className="rounded-md border border-neutral-300 px-2 py-1.5 dark:border-neutral-700 dark:bg-neutral-900" />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="text-xs text-neutral-500">Category</span>
+            <select name="category" defaultValue={categoryId ?? ""} className="rounded-md border border-neutral-300 px-2 py-1.5 dark:border-neutral-700 dark:bg-neutral-900">
+              <option value="">All categories</option>
+              {categories.map((c) => (
+                <option key={c.id} value={c.id}>{c.name}</option>
+              ))}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="text-xs text-neutral-500">Type</span>
+            <select name="type" defaultValue={typeParam ?? ""} className="rounded-md border border-neutral-300 px-2 py-1.5 dark:border-neutral-700 dark:bg-neutral-900">
+              <option value="">Debit + credit</option>
+              <option value="debit">Debit</option>
+              <option value="credit">Credit</option>
+            </select>
+          </label>
+          <label className="flex items-center gap-2 pb-2">
+            <input type="checkbox" name="edited" value="1" defaultChecked={editedOnly} />
+            <span className="text-xs">Edited only</span>
+          </label>
+          {merchant && <span className="pb-2 text-xs">Merchant: <strong>{merchant}</strong></span>}
+          <button className="rounded-md bg-neutral-900 px-3 py-1.5 text-white dark:bg-white dark:text-neutral-900">Filter</button>
+        </form>
+
+        <div className="overflow-x-auto rounded-lg border border-neutral-200 dark:border-neutral-800">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="bg-neutral-50 text-left text-neutral-500 dark:bg-neutral-900">
+                <th className="px-3 py-2">Date</th><th className="px-3 py-2">Description</th><th className="px-3 py-2">Account</th>
+                <th className="px-3 py-2 text-right">Amount</th><th className="px-3 py-2">Category (edit)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.id} className="border-t border-neutral-100 align-top dark:border-neutral-800">
+                  <td className="whitespace-nowrap px-3 py-2">{r.date}</td>
+                  <td className="px-3 py-2">
+                    {r.description}
+                    <span className="block text-xs text-neutral-500">{r.merchant}{r.hasSingleOverride ? " · single override" : ""}</span>
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-2">{r.accountName}</td>
+                  <td className={`whitespace-nowrap px-3 py-2 text-right ${r.isDebit ? "text-red-600" : "text-green-600"}`}>
+                    {formatSigned(r.amountCents, r.isDebit)}
+                  </td>
+                  <td className="px-3 py-2">
+                    <CategoryEditor
+                      transactionId={r.id}
+                      currentCategory={r.categoryName}
+                      originalCategory={r.originalCategoryName}
+                      categories={categoryNames}
+                      merchant={r.merchant}
+                    />
+                  </td>
+                </tr>
+              ))}
+              {rows.length === 0 && (
+                <tr><td colSpan={5} className="px-3 py-6 text-center text-neutral-500">No transactions match these filters.</td></tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+        <div className="flex items-center gap-3 text-sm">
+          {page > 1 && <Link className="underline" href={pageHref(page - 1)}>← Previous</Link>}
+          <span>Page {page} of {totalPages}</span>
+          {page < totalPages && <Link className="underline" href={pageHref(page + 1)}>Next →</Link>}
+        </div>
+      </div>
+    );
+  } catch (error) {
+    if (error instanceof DatabaseNotConfiguredError) return <DbError message={error.message} />;
+    throw error;
+  }
+}

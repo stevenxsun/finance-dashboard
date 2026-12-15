@@ -1,0 +1,141 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+
+interface Category { id: string; name: string; isCustom: boolean }
+interface Rule { id: string; merchantKey: string; source: string; accountName: string; categoryName: string }
+
+export default function SettingsClient({ categories, rules }: { categories: Category[]; rules: Rule[] }) {
+  const router = useRouter();
+  const [newCategory, setNewCategory] = useState("");
+  const [renames, setRenames] = useState<Record<string, string>>({});
+  const [resetText, setResetText] = useState("");
+  const [message, setMessage] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function call(url: string, init: RequestInit, success: string) {
+    setBusy(true);
+    setMessage(null);
+    const res = await fetch(url, init);
+    const body = await res.json().catch(() => ({}));
+    setBusy(false);
+    if (!res.ok) {
+      setMessage(body.error ?? "Request failed");
+      return false;
+    }
+    setMessage(typeof body === "object" && body && "rulesApplied" in body
+      ? `${success} Rules applied to ${body.rulesApplied} transaction(s); overrides ${body.overridesApplied} applied, ${body.overridesMissing} missing.`
+      : success);
+    router.refresh();
+    return true;
+  }
+
+  async function addCategory(e: React.FormEvent) {
+    e.preventDefault();
+    if (await call("/api/categories", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: newCategory }) }, "Category added.")) {
+      setNewCategory("");
+    }
+  }
+
+  async function renameCategory(id: string) {
+    const name = renames[id]?.trim();
+    if (!name) return;
+    await call("/api/categories", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, name }) }, "Category renamed.");
+  }
+
+  async function deleteRule(id: string) {
+    await call("/api/rules", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }) }, "Rule deleted. Existing transaction categories were left as-is.");
+  }
+
+  async function importOverrides(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const text = await file.text();
+    let payload: unknown;
+    try {
+      payload = JSON.parse(text);
+    } catch {
+      setMessage("That file is not valid JSON.");
+      return;
+    }
+    await call("/api/overrides/import", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }, "Overrides imported.");
+    e.target.value = "";
+  }
+
+  async function resetEdits(e: React.FormEvent) {
+    e.preventDefault();
+    await call("/api/settings/reset", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ confirmation: resetText }) }, "All category edits reset to original categories.");
+    setResetText("");
+  }
+
+  return (
+    <div className="space-y-6">
+      {message && <p className="rounded-lg border border-neutral-300 p-3 text-sm dark:border-neutral-700">{message}</p>}
+
+      <section className="rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
+        <h2 className="mb-2 font-semibold">Categories</h2>
+        <form onSubmit={addCategory} className="mb-3 flex gap-2">
+          <input value={newCategory} onChange={(e) => setNewCategory(e.target.value)} placeholder="New category name" className="rounded-md border border-neutral-300 px-2 py-1.5 text-sm dark:border-neutral-700 dark:bg-neutral-900" />
+          <button disabled={busy} className="rounded-md bg-neutral-900 px-3 py-1.5 text-sm text-white disabled:opacity-50 dark:bg-white dark:text-neutral-900">Add</button>
+        </form>
+        <ul className="space-y-1 text-sm">
+          {categories.map((c) => (
+            <li key={c.id} className="flex flex-wrap items-center gap-2 border-t border-neutral-100 py-1.5 dark:border-neutral-800">
+              <span className="min-w-56">{c.name}{c.isCustom ? " (custom)" : ""}</span>
+              <input
+                value={renames[c.id] ?? ""}
+                onChange={(e) => setRenames((prev) => ({ ...prev, [c.id]: e.target.value }))}
+                placeholder="Rename to..."
+                className="rounded-md border border-neutral-300 px-2 py-1 text-sm dark:border-neutral-700 dark:bg-neutral-900"
+              />
+              <button onClick={() => renameCategory(c.id)} disabled={busy} className="rounded-md border border-neutral-300 px-2 py-1 text-xs dark:border-neutral-700">Rename</button>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-2 text-xs text-neutral-500">Renaming updates the category name everywhere; transactions keep their assignment. System categories used by holistic calculations cannot be renamed.</p>
+      </section>
+
+      <section className="rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
+        <h2 className="mb-2 font-semibold">Merchant rules ({rules.length})</h2>
+        <div className="max-h-96 overflow-auto">
+          <table className="w-full text-sm">
+            <thead><tr className="text-left text-neutral-500"><th className="py-1">Merchant</th><th>Account</th><th>Category</th><th>Source</th><th></th></tr></thead>
+            <tbody>
+              {rules.map((r) => (
+                <tr key={r.id} className="border-t border-neutral-100 dark:border-neutral-800">
+                  <td className="py-1.5">{r.merchantKey}</td>
+                  <td>{r.accountName}</td>
+                  <td>{r.categoryName}</td>
+                  <td>{r.source}</td>
+                  <td><button onClick={() => deleteRule(r.id)} disabled={busy} className="rounded-md border border-neutral-300 px-2 py-1 text-xs dark:border-neutral-700">Delete</button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section className="rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
+        <h2 className="mb-2 font-semibold">Backup &amp; restore category edits</h2>
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          <a href="/api/export/overrides" className="rounded-md border border-neutral-300 px-3 py-1.5 dark:border-neutral-700">Export overrides JSON</a>
+          <label className="flex items-center gap-2">
+            <span>Import overrides JSON</span>
+            <input type="file" accept="application/json,.json" onChange={importOverrides} />
+          </label>
+        </div>
+        <p className="mt-2 text-xs text-neutral-500">The export contains custom categories, your manual merchant rules and single-transaction overrides (matched by source hash).</p>
+      </section>
+
+      <section className="rounded-lg border border-red-300 p-4 dark:border-red-900">
+        <h2 className="mb-2 font-semibold text-red-700 dark:text-red-300">Reset all category edits</h2>
+        <p className="text-sm text-neutral-500">Restores every transaction to its original category, clears single overrides and manual/imported merchant rules, and clears edit history. Transactions themselves are not deleted.</p>
+        <form onSubmit={resetEdits} className="mt-3 flex gap-2">
+          <input value={resetText} onChange={(e) => setResetText(e.target.value)} placeholder='Type RESET to confirm' className="rounded-md border border-neutral-300 px-2 py-1.5 text-sm dark:border-neutral-700 dark:bg-neutral-900" />
+          <button disabled={busy || resetText !== "RESET"} className="rounded-md bg-red-600 px-3 py-1.5 text-sm text-white disabled:opacity-50">Reset edits</button>
+        </form>
+      </section>
+    </div>
+  );
+}

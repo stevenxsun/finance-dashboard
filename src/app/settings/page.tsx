@@ -1,0 +1,48 @@
+import { count } from "drizzle-orm";
+import DbError from "@/components/DbError";
+import SettingsClient from "@/components/SettingsClient";
+import { DatabaseNotConfiguredError, getDb, isDatabaseConfigured } from "@/lib/db/client";
+import { categories, categoryEdits, importBatches, merchantRules, transactions } from "@/lib/db/schema";
+import { getLatestBalances, listCategories, listMerchantRules } from "@/lib/queries";
+
+export const dynamic = "force-dynamic";
+
+export default async function SettingsPage() {
+  if (!isDatabaseConfigured()) {
+    return <DbError message="DATABASE_URL is not set." />;
+  }
+  try {
+    const db = getDb();
+    const [cats, rules, balances, txCount, catCount, ruleCount, editCount, batchCount] = await Promise.all([
+      listCategories(),
+      listMerchantRules(),
+      getLatestBalances(),
+      db.select({ n: count() }).from(transactions),
+      db.select({ n: count() }).from(categories),
+      db.select({ n: count() }).from(merchantRules),
+      db.select({ n: count() }).from(categoryEdits),
+      db.select({ n: count() }).from(importBatches),
+    ]);
+    return (
+      <div className="space-y-6">
+        <h1 className="text-2xl font-semibold">Settings</h1>
+        <section className="rounded-lg border border-neutral-200 p-4 text-sm dark:border-neutral-800">
+          <h2 className="mb-2 font-semibold">Database status</h2>
+          <ul className="space-y-1">
+            <li>{(txCount[0]?.n ?? 0).toLocaleString()} transactions · {catCount[0]?.n ?? 0} categories · {(ruleCount[0]?.n ?? 0).toLocaleString()} merchant rules · {(editCount[0]?.n ?? 0).toLocaleString()} category edits · {batchCount[0]?.n ?? 0} import batches</li>
+            {balances.map((b) => (
+              <li key={b.account.id}>{b.account.name}: {b.count.toLocaleString()} transactions, {b.minDate ?? "-"} to {b.maxDate ?? "-"}</li>
+            ))}
+          </ul>
+        </section>
+        <SettingsClient
+          categories={cats.map((c) => ({ id: c.id, name: c.name, isCustom: c.isCustom }))}
+          rules={rules.map((r) => ({ id: r.id, merchantKey: r.merchantKey, source: r.source, accountName: r.accountName, categoryName: r.categoryName }))}
+        />
+      </div>
+    );
+  } catch (error) {
+    if (error instanceof DatabaseNotConfiguredError) return <DbError message={error.message} />;
+    throw error;
+  }
+}

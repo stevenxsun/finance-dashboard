@@ -1,0 +1,100 @@
+import { UNCATEGORISED } from "../holistic";
+import { merchantKey, normalizeMerchant } from "../merchant";
+import type { ParsedRow } from "./types";
+
+export interface RuleLike {
+  accountSlug: string;
+  merchantKey: string;
+  categoryName: string;
+}
+
+const KEYWORD_RULES: { keywords: string[]; category: string }[] = [
+  { keywords: ["WOOLWORTHS", "COLES", "ALDI", "IGA", "SUPERMARKET"], category: "Groceries & Supermarkets" },
+  { keywords: ["SALARY", "PAYROLL", "WAGES"], category: "Employment Income" },
+  { keywords: ["INTEREST"], category: "Interest & Bank Fees" },
+  { keywords: ["UBER", "DIDI", "TAXI"], category: "Transport" },
+  { keywords: ["NETFLIX", "SPOTIFY", "DISNEY", "YOUTUBE"], category: "Subscriptions & Streaming" },
+];
+
+/**
+ * Auto-suggest a category for an uploaded row:
+ * 1. merchant_rules exact match on normalized merchant
+ * 2. description-contains rule match
+ * 3. CSV category if it matches an existing category
+ * 4. keyword rules
+ * 5. 'Uncategorised'
+ */
+export function suggestCategory(
+  row: Pick<ParsedRow, "accountSlug" | "merchant" | "description" | "csvCategory">,
+  rules: RuleLike[],
+  existingCategories: string[],
+): { category: string; source: "rule" | "rule-contains" | "csv" | "keyword" | "uncategorised" } {
+  const key = merchantKey(row.merchant);
+  const exact = rules.find((r) => r.accountSlug === row.accountSlug && r.merchantKey === key);
+  if (exact) return { category: exact.categoryName, source: "rule" };
+
+  const normalizedDesc = normalizeMerchant(row.description);
+  const contains = rules.find(
+    (r) => r.accountSlug === row.accountSlug && r.merchantKey.length >= 4 && normalizedDesc.includes(r.merchantKey),
+  );
+  if (contains) return { category: contains.categoryName, source: "rule-contains" };
+
+  if (row.csvCategory) {
+    const match = existingCategories.find((c) => c.toLowerCase() === row.csvCategory!.trim().toLowerCase());
+    if (match) return { category: match, source: "csv" };
+  }
+
+  const haystack = `${key} ${normalizedDesc}`;
+  for (const rule of KEYWORD_RULES) {
+    if (rule.keywords.some((k) => haystack.includes(k))) {
+      const existing = existingCategories.find((c) => c.toLowerCase() === rule.category.toLowerCase());
+      return { category: existing ?? rule.category, source: "keyword" };
+    }
+  }
+
+  return { category: UNCATEGORISED, source: "uncategorised" };
+}
+
+/** Balance continuity warnings: consecutive rows (by date, file order) where balance movement != signed amount. */
+export function balanceWarnings(rows: ParsedRow[]): string[] {
+  const warnings: string[] = [];
+  const withBalance = rows.filter((r) => r.balanceCents !== null);
+  for (let i = 1; i < withBalance.length; i++) {
+    const prev = withBalance[i - 1];
+    const curr = withBalance[i];
+    const expected = (prev.balanceCents as number) + (curr.isDebit ? -curr.amountCents : curr.amountCents);
+    if (Math.abs(expected - (curr.balanceCents as number)) > 1) {
+      warnings.push(
+        `Balance discontinuity around ${curr.date} (${curr.description.slice(0, 60)}): expected balance movement does not match the stated balance. This can happen if rows are missing or out of order.`,
+      );
+      if (warnings.length >= 5) break;
+    }
+  }
+  return warnings;
+}
+
+/** Date-gap warnings vs existing coverage. */
+export function coverageWarnings(
+  rows: ParsedRow[],
+  existing: { minDate: string | null; maxDate: string | null; count: number },
+): string[] {
+  if (rows.length === 0) return [];
+  const dates = rows.map((r) => r.date).sort();
+  const warnings: string[] = [];
+  if (existing.count === 0) {
+    warnings.push("No existing transactions for this account yet — this import will establish its coverage.");
+    return warnings;
+  }
+  if (existing.maxDate && dates[0] > existing.maxDate) {
+    const gapDays = Math.round((Date.parse(dates[0]) - Date.parse(existing.maxDate)) / 86400000);
+    if (gapDays > 45) {
+      warnings.push(
+        `Possible date gap: latest existing transaction is ${existing.maxDate}, this file starts ${dates[0]} (${gapDays} days later).`,
+      );
+    }
+  }
+  if (existing.minDate && dates[dates.length - 1] < existing.minDate) {
+    warnings.push(`This file ends ${dates[dates.length - 1]}, before the earliest existing transaction ${existing.minDate}.`);
+  }
+  return warnings;
+}
