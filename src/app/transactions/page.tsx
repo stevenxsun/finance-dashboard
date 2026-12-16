@@ -28,16 +28,18 @@ export default async function TransactionsPage({
   const typeParam = getParam(params, "type");
   const editedOnly = getParam(params, "edited") === "1";
   try {
-    const categories = await listCategories();
-    const { rows, total, pageSize } = await listTransactions({
-      ...filters,
-      search,
-      categoryId,
-      merchant,
-      type: typeParam === "debit" || typeParam === "credit" ? typeParam : undefined,
-      editedOnly,
-      page,
-    });
+    const [categories, { rows, total, pageSize }] = await Promise.all([
+      listCategories(),
+      listTransactions({
+        ...filters,
+        search,
+        categoryId,
+        merchant,
+        type: typeParam === "debit" || typeParam === "credit" ? typeParam : undefined,
+        editedOnly,
+        page,
+      }),
+    ]);
     const totalPages = Math.max(1, Math.ceil(total / pageSize));
     const baseParams = new URLSearchParams();
     if (filters.from) baseParams.set("from", filters.from);

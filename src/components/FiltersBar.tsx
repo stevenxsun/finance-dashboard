@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import ResetFiltersButton from "@/components/ResetFiltersButton";
@@ -16,12 +17,22 @@ export default function FiltersBar() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const router = useRouter();
+  const [isPending, startTransition] = useTransition();
   const current = new URLSearchParams(searchParams.toString());
   const values = extractSharedFilters(current);
   const account = values.account ?? "all";
 
+  // Optimistic period selection: highlight the clicked pill immediately
+  // while the navigation commits; cleared once the URL catches up.
+  const [pendingPeriod, setPendingPeriod] = useState<string | null>(null);
+  useEffect(() => {
+    setPendingPeriod(null);
+  }, [searchParams]);
+  const periodKey = (from: string | null, to: string | null) => `${from ?? ""}|${to ?? ""}`;
+  const activePeriod = pendingPeriod ?? periodKey(values.from ?? null, values.to ?? null);
+
   const pill = (active: boolean) =>
-    `rounded-full border px-2.5 py-1 text-xs ${active ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900" : "border-neutral-300 dark:border-neutral-700"}`;
+    `rounded-full border px-2.5 py-1 text-xs transition-colors ${active ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900" : "border-neutral-300 dark:border-neutral-700"}`;
 
   const periodHref = (from: string | null, to: string | null) =>
     `${pathname}?${applySharedFilterChange(current, { from, to }).toString()}`;
@@ -35,21 +46,28 @@ export default function FiltersBar() {
       account: (form.get("account") as string) || "all",
       operating: form.get("operating") === "1",
     });
-    router.push(`${pathname}?${next.toString()}`, { scroll: false });
+    startTransition(() => {
+      router.push(`${pathname}?${next.toString()}`, { scroll: false });
+    });
   }
 
   return (
     <div className="mb-4 space-y-3 rounded-lg border border-neutral-200 p-3 dark:border-neutral-800">
       <div className="flex flex-wrap items-center gap-1.5 text-xs">
         <span className="mr-1 text-neutral-500">Period:</span>
-        <Link className={pill(!values.from && !values.to)} href={periodHref(null, null)}>
+        <Link
+          className={pill(activePeriod === periodKey(null, null))}
+          href={periodHref(null, null)}
+          onClick={() => setPendingPeriod(periodKey(null, null))}
+        >
           All time
         </Link>
         {YEARS.map((year) => (
           <Link
             key={year}
-            className={pill(values.from === `${year}-01-01`)}
+            className={pill(activePeriod === periodKey(`${year}-01-01`, `${year}-12-31`))}
             href={periodHref(`${year}-01-01`, `${year}-12-31`)}
+            onClick={() => setPendingPeriod(periodKey(`${year}-01-01`, `${year}-12-31`))}
           >
             {year}
           </Link>
@@ -76,8 +94,13 @@ export default function FiltersBar() {
           <input type="checkbox" name="operating" value="1" defaultChecked={values.operating} key={`operating-${values.operating ? "1" : "0"}`} />
           <span className="text-xs">Operating cashflow only</span>
         </label>
-        <button type="submit" className="rounded-md bg-neutral-900 px-3 py-1.5 text-white dark:bg-white dark:text-neutral-900">
-          Apply
+        <button
+          type="submit"
+          disabled={isPending}
+          aria-busy={isPending}
+          className="rounded-md bg-neutral-900 px-3 py-1.5 text-white disabled:opacity-60 dark:bg-white dark:text-neutral-900"
+        >
+          {isPending ? "Applying…" : "Apply"}
         </button>
         <ResetFiltersButton />
       </form>

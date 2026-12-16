@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import FiltersBar from "@/components/FiltersBar";
@@ -21,9 +22,16 @@ export const TABS = [
 export default function TabShell() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  // Optimistic active tab: highlight the clicked tab immediately instead of
+  // waiting for the navigation (and its server render) to commit.
+  const [pendingHref, setPendingHref] = useState<string | null>(null);
+  useEffect(() => {
+    setPendingHref(null);
+  }, [pathname]);
   if (!TABS.some((t) => t.href === pathname)) return null;
 
   const currentParams = new URLSearchParams(searchParams.toString());
+  const activeHref = pendingHref ?? pathname;
 
   return (
     <div className="mb-4">
@@ -32,9 +40,10 @@ export default function TabShell() {
           <Link
             key={tab.href}
             href={buildTabHref(tab.href, currentParams)}
+            onClick={() => setPendingHref(tab.href)}
             aria-current={pathname === tab.href ? "page" : undefined}
-            className={`rounded-md px-3 py-1.5 text-sm ${
-              pathname === tab.href
+            className={`rounded-md px-3 py-1.5 text-sm transition-colors ${
+              activeHref === tab.href
                 ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900"
                 : "text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800"
             }`}

@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { and, asc, count, desc, eq, gte, ilike, lte, sql } from "drizzle-orm";
 import { getDb } from "./db/client";
 import { accounts, categories, merchantRules, transactions } from "./db/schema";
@@ -191,33 +192,37 @@ export async function getMerchantLeaderboard(f: Filters, limit = 25): Promise<Me
 
 export async function getLatestBalances() {
   const db = getDb();
-  const accts = await db.select().from(accounts).orderBy(asc(accounts.name));
-  const result = [];
-  for (const acct of accts) {
-    const latest = await db
-      .select({ date: transactions.date, balanceCents: transactions.balanceCents })
-      .from(transactions)
-      .where(eq(transactions.accountId, acct.id))
-      .orderBy(desc(transactions.date), desc(transactions.createdAt))
-      .limit(1);
-    const coverage = await db
-      .select({
-        minDate: sql<string | null>`MIN(${transactions.date})::text`,
-        maxDate: sql<string | null>`MAX(${transactions.date})::text`,
-        n: count(),
-      })
-      .from(transactions)
-      .where(eq(transactions.accountId, acct.id));
-    result.push({
-      account: acct,
-      latestDate: latest[0]?.date ?? null,
-      latestBalanceCents: latest[0]?.balanceCents ?? null,
-      minDate: coverage[0]?.minDate ?? null,
-      maxDate: coverage[0]?.maxDate ?? null,
-      count: coverage[0]?.n ?? 0,
-    });
-  }
-  return result;
+  const accts = await listAccounts();
+  // Per-account queries are independent: run them concurrently instead of
+  // one account (and one query) at a time.
+  return Promise.all(
+    accts.map(async (acct) => {
+      const [latest, coverage] = await Promise.all([
+        db
+          .select({ date: transactions.date, balanceCents: transactions.balanceCents })
+          .from(transactions)
+          .where(eq(transactions.accountId, acct.id))
+          .orderBy(desc(transactions.date), desc(transactions.createdAt))
+          .limit(1),
+        db
+          .select({
+            minDate: sql<string | null>`MIN(${transactions.date})::text`,
+            maxDate: sql<string | null>`MAX(${transactions.date})::text`,
+            n: count(),
+          })
+          .from(transactions)
+          .where(eq(transactions.accountId, acct.id)),
+      ]);
+      return {
+        account: acct,
+        latestDate: latest[0]?.date ?? null,
+        latestBalanceCents: latest[0]?.balanceCents ?? null,
+        minDate: coverage[0]?.minDate ?? null,
+        maxDate: coverage[0]?.maxDate ?? null,
+        count: coverage[0]?.n ?? 0,
+      };
+    }),
+  );
 }
 
 export interface YearMatrixRow {
@@ -261,39 +266,44 @@ export async function getYearMatrix(): Promise<YearMatrixRow[]> {
 
 export async function getPeriodBalances(from: string, to: string) {
   const db = getDb();
-  const accts = await db.select().from(accounts).orderBy(asc(accounts.name));
-  const result = [];
-  for (const acct of accts) {
-    const start = await db
-      .select({ balanceCents: transactions.balanceCents, date: transactions.date })
-      .from(transactions)
-      .where(and(eq(transactions.accountId, acct.id), lte(transactions.date, from)))
-      .orderBy(desc(transactions.date), desc(transactions.createdAt))
-      .limit(1);
-    const end = await db
-      .select({ balanceCents: transactions.balanceCents, date: transactions.date })
-      .from(transactions)
-      .where(and(eq(transactions.accountId, acct.id), lte(transactions.date, to)))
-      .orderBy(desc(transactions.date), desc(transactions.createdAt))
-      .limit(1);
-    result.push({
-      account: acct,
-      startBalanceCents: start[0]?.balanceCents ?? null,
-      endBalanceCents: end[0]?.balanceCents ?? null,
-    });
-  }
-  return result;
+  const accts = await listAccounts();
+  return Promise.all(
+    accts.map(async (acct) => {
+      const [start, end] = await Promise.all([
+        db
+          .select({ balanceCents: transactions.balanceCents, date: transactions.date })
+          .from(transactions)
+          .where(and(eq(transactions.accountId, acct.id), lte(transactions.date, from)))
+          .orderBy(desc(transactions.date), desc(transactions.createdAt))
+          .limit(1),
+        db
+          .select({ balanceCents: transactions.balanceCents, date: transactions.date })
+          .from(transactions)
+          .where(and(eq(transactions.accountId, acct.id), lte(transactions.date, to)))
+          .orderBy(desc(transactions.date), desc(transactions.createdAt))
+          .limit(1),
+      ]);
+      return {
+        account: acct,
+        startBalanceCents: start[0]?.balanceCents ?? null,
+        endBalanceCents: end[0]?.balanceCents ?? null,
+      };
+    }),
+  );
 }
 
-export async function listCategories() {
+// Reference data is fetched by several loaders within one request; cache()
+// dedupes those calls per request (never across requests, so edits and
+// imports are always reflected on the next navigation).
+export const listCategories = cache(async () => {
   const db = getDb();
   return db.select().from(categories).orderBy(asc(categories.name));
-}
+});
 
-export async function listAccounts() {
+export const listAccounts = cache(async () => {
   const db = getDb();
   return db.select().from(accounts).orderBy(asc(accounts.name));
-}
+});
 
 export async function listMerchantRules() {
   const db = getDb();
@@ -343,45 +353,45 @@ export async function listTransactions(f: TransactionFilters) {
   }
   const where = conds.length ? and(...conds) : undefined;
 
-  const original = categories;
-  const rows = await db
-    .select({
-      id: transactions.id,
-      sourceHash: transactions.sourceHash,
-      date: transactions.date,
-      description: transactions.description,
-      merchant: transactions.merchant,
-      amountCents: transactions.amountCents,
-      isDebit: transactions.isDebit,
-      balanceCents: transactions.balanceCents,
-      categoryId: transactions.categoryId,
-      categoryName: categories.name,
-      originalCategoryId: transactions.originalCategoryId,
-      hasSingleOverride: transactions.hasSingleOverride,
-      isInternal: transactions.isInternal,
-      accountSlug: accounts.slug,
-      accountName: accounts.name,
-      accountId: transactions.accountId,
-    })
-    .from(transactions)
-    .innerJoin(categories, eq(transactions.categoryId, categories.id))
-    .innerJoin(accounts, eq(transactions.accountId, accounts.id))
-    .where(where)
-    .orderBy(desc(transactions.date), desc(transactions.createdAt))
-    .limit(pageSize)
-    .offset((page - 1) * pageSize);
+  // Rows, total count and category names are independent: fetch concurrently.
+  const [rows, allCats, totalRows] = await Promise.all([
+    db
+      .select({
+        id: transactions.id,
+        sourceHash: transactions.sourceHash,
+        date: transactions.date,
+        description: transactions.description,
+        merchant: transactions.merchant,
+        amountCents: transactions.amountCents,
+        isDebit: transactions.isDebit,
+        balanceCents: transactions.balanceCents,
+        categoryId: transactions.categoryId,
+        categoryName: categories.name,
+        originalCategoryId: transactions.originalCategoryId,
+        hasSingleOverride: transactions.hasSingleOverride,
+        isInternal: transactions.isInternal,
+        accountSlug: accounts.slug,
+        accountName: accounts.name,
+        accountId: transactions.accountId,
+      })
+      .from(transactions)
+      .innerJoin(categories, eq(transactions.categoryId, categories.id))
+      .innerJoin(accounts, eq(transactions.accountId, accounts.id))
+      .where(where)
+      .orderBy(desc(transactions.date), desc(transactions.createdAt))
+      .limit(pageSize)
+      .offset((page - 1) * pageSize),
+    listCategories(),
+    db
+      .select({ n: count() })
+      .from(transactions)
+      .innerJoin(categories, eq(transactions.categoryId, categories.id))
+      .innerJoin(accounts, eq(transactions.accountId, accounts.id))
+      .where(where),
+  ]);
 
   // Resolve original category names.
-  const allCats = await listCategories();
   const catName = new Map(allCats.map((c) => [c.id, c.name]));
-  void original;
-
-  const totalRows = await db
-    .select({ n: count() })
-    .from(transactions)
-    .innerJoin(categories, eq(transactions.categoryId, categories.id))
-    .innerJoin(accounts, eq(transactions.accountId, accounts.id))
-    .where(where);
 
   return {
     rows: rows.map((r) => ({ ...r, originalCategoryName: catName.get(r.originalCategoryId) ?? "Unknown" })),

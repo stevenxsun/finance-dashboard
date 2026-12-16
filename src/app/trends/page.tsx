@@ -17,13 +17,32 @@ export default async function TrendsPage({
   const filters = parseFilters(params);
   const categoryParam = Array.isArray(params.category) ? params.category[0] : params.category;
   try {
+    // When the URL names a category, its monthly series can load alongside
+    // the other queries instead of waiting for the category list first.
+    const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const seriesPromise =
+      categoryParam && UUID_RE.test(categoryParam)
+        ? getCategoryMonthly(filters, categoryParam).then(
+            (r) => ({ ok: r }) as const,
+            (e: unknown) => ({ err: e }) as const,
+          )
+        : null;
     const [categories, totals, merchants] = await Promise.all([
       listCategories(),
       getCategoryTotals(filters),
       getMerchantLeaderboard(filters),
     ]);
     const selected = categories.find((c) => c.id === categoryParam) ?? categories[0];
-    const series = selected ? await getCategoryMonthly(filters, selected.id) : [];
+    let series: Awaited<ReturnType<typeof getCategoryMonthly>> = [];
+    if (selected) {
+      if (seriesPromise && selected.id === categoryParam) {
+        const result = await seriesPromise;
+        if ("err" in result) throw result.err;
+        series = result.ok;
+      } else {
+        series = await getCategoryMonthly(filters, selected.id);
+      }
+    }
     const qs = new URLSearchParams();
     if (filters.from) qs.set("from", filters.from);
     if (filters.to) qs.set("to", filters.to);
