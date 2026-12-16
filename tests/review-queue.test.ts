@@ -1,12 +1,18 @@
 import { describe, expect, it } from "vitest";
 import {
+  applyMerchantOutcome,
   attachSuggestions,
   buildEvidence,
+  firstVisibleKey,
   groupUncategorised,
+  nextVisibleKey,
+  queueByAccount,
   queueTotals,
+  removeTransactionFromQueue,
   reviewProgress,
   sortQueue,
   suggestForMerchant,
+  visibleQueueItems,
   type ReviewTxRow,
 } from "@/lib/review-queue";
 
@@ -189,6 +195,154 @@ describe("suggestForMerchant", () => {
     ]);
     const s = suggestForMerchant("FAKE GROCER", ev);
     expect(s).toMatchObject({ categoryName: "Groceries & Supermarkets", match: "exact" });
+  });
+});
+
+describe("visibleQueueItems and firstVisibleKey", () => {
+  const items = groupUncategorised([
+    tx({ merchant: "AAA", amountCents: 300 }),
+    tx({ merchant: "BBB", amountCents: 200 }),
+    tx({ merchant: "CCC", amountCents: 100 }),
+  ]);
+  const skipped = new Set(["BBB"]);
+
+  it("filters by skipped state", () => {
+    expect(visibleQueueItems(items, "all", skipped).map((i) => i.key)).toEqual(["AAA", "BBB", "CCC"]);
+    expect(visibleQueueItems(items, "pending", skipped).map((i) => i.key)).toEqual(["AAA", "CCC"]);
+    expect(visibleQueueItems(items, "skipped", skipped).map((i) => i.key)).toEqual(["BBB"]);
+  });
+
+  it("selects the first merchant of the filtered list on filter change", () => {
+    expect(firstVisibleKey(items, "skipped", skipped)).toBe("BBB");
+    expect(firstVisibleKey(items, "pending", skipped)).toBe("AAA");
+    expect(firstVisibleKey(items, "skipped", new Set())).toBeNull();
+  });
+});
+
+describe("nextVisibleKey", () => {
+  const items = groupUncategorised([
+    tx({ merchant: "AAA", amountCents: 400 }),
+    tx({ merchant: "BBB", amountCents: 300 }),
+    tx({ merchant: "CCC", amountCents: 200 }),
+    tx({ merchant: "DDD", amountCents: 100 }),
+  ]);
+  const oldKeys = items.map((i) => i.key);
+
+  it("advances to the next visible merchant after the handled one", () => {
+    const remaining = items.filter((i) => i.key !== "BBB");
+    expect(nextVisibleKey(oldKeys, "BBB", remaining, new Set())).toBe("CCC");
+  });
+
+  it("prefers unskipped merchants when advancing", () => {
+    const remaining = items.filter((i) => i.key !== "AAA");
+    expect(nextVisibleKey(oldKeys, "AAA", remaining, new Set(["BBB"]))).toBe("CCC");
+  });
+
+  it("wraps to the first visible merchant at the end of the queue", () => {
+    const remaining = items.filter((i) => i.key !== "DDD");
+    expect(nextVisibleKey(oldKeys, "DDD", remaining, new Set())).toBe("AAA");
+  });
+
+  it("returns null when nothing is visible", () => {
+    expect(nextVisibleKey(oldKeys, "AAA", [], new Set())).toBeNull();
+  });
+});
+
+describe("applyMerchantOutcome", () => {
+  const rows = [
+    tx({ id: "t1", merchant: "FAKE GROCER", amountCents: 2000, date: "2025-03-01" }),
+    tx({ id: "t2", merchant: "FAKE GROCER", amountCents: 500, isDebit: false, date: "2025-03-02" }),
+    tx({
+      id: "t3",
+      merchant: "FAKE GROCER",
+      amountCents: 3000,
+      accountId: "acct-2",
+      accountSlug: "coles",
+      accountName: "Coles",
+      date: "2025-03-03",
+      hasSingleOverride: true,
+    }),
+    tx({ id: "t4", merchant: "OTHER SHOP", amountCents: 100 }),
+  ];
+
+  it("subtracts changed rows exactly and drops the merchant when cleared", () => {
+    const items = groupUncategorised(rows);
+    const next = applyMerchantOutcome(items, "FAKE GROCER", {
+      changedIds: ["t1", "t2", "t3"],
+      changedDebitCents: 5000,
+      changedCreditCents: 500,
+      changedByAccount: [
+        { slug: "offset", count: 2, debitCents: 2000, creditCents: 500 },
+        { slug: "coles", count: 1, debitCents: 3000, creditCents: 0 },
+      ],
+    });
+    expect(next.map((i) => i.key)).toEqual(["OTHER SHOP"]);
+    expect(queueTotals(next)).toEqual({ merchants: 1, transactions: 1, absCents: 100 });
+  });
+
+  it("keeps single-override rows with exact remaining totals", () => {
+    const items = groupUncategorised(rows);
+    const next = applyMerchantOutcome(items, "FAKE GROCER", {
+      changedIds: ["t1", "t2"],
+      changedDebitCents: 2000,
+      changedCreditCents: 500,
+      changedByAccount: [{ slug: "offset", count: 2, debitCents: 2000, creditCents: 500 }],
+    });
+    const grocer = next.find((i) => i.key === "FAKE GROCER")!;
+    expect(grocer.count).toBe(1);
+    expect(grocer.debitCents).toBe(3000);
+    expect(grocer.creditCents).toBe(0);
+    expect(grocer.absCents).toBe(3000);
+    expect(grocer.accounts).toEqual([{ slug: "coles", name: "Coles", count: 1 }]);
+    expect(grocer.preview.map((r) => r.id)).toEqual(["t3"]);
+    expect(grocer.minDate).toBe("2025-03-03");
+    expect(grocer.maxDate).toBe("2025-03-03");
+  });
+
+  it("does not mutate the original items", () => {
+    const items = groupUncategorised(rows);
+    applyMerchantOutcome(items, "FAKE GROCER", {
+      changedIds: ["t1"],
+      changedDebitCents: 2000,
+      changedCreditCents: 0,
+      changedByAccount: [{ slug: "offset", count: 1, debitCents: 2000, creditCents: 0 }],
+    });
+    expect(items.find((i) => i.key === "FAKE GROCER")!.count).toBe(3);
+  });
+});
+
+describe("removeTransactionFromQueue", () => {
+  it("removes one row with exact amounts and account counts", () => {
+    const items = groupUncategorised([
+      tx({ id: "t1", merchant: "FAKE GROCER", amountCents: 2000, date: "2025-03-01" }),
+      tx({ id: "t2", merchant: "FAKE GROCER", amountCents: 500, isDebit: false, date: "2025-03-05" }),
+    ]);
+    const next = removeTransactionFromQueue(items, "FAKE GROCER", "t2");
+    expect(next[0].count).toBe(1);
+    expect(next[0].debitCents).toBe(2000);
+    expect(next[0].creditCents).toBe(0);
+    expect(next[0].maxDate).toBe("2025-03-01");
+    expect(next[0].accounts).toEqual([{ slug: "offset", name: "Hopkin Offset", count: 1 }]);
+  });
+
+  it("drops the merchant when its last row is removed", () => {
+    const items = groupUncategorised([tx({ id: "t1", merchant: "FAKE GROCER" }), tx({ merchant: "OTHER" })]);
+    const next = removeTransactionFromQueue(items, "FAKE GROCER", "t1");
+    expect(next.map((i) => i.key)).toEqual(["OTHER"]);
+  });
+});
+
+describe("queueByAccount", () => {
+  it("sums per-account counts across merchants", () => {
+    const items = groupUncategorised([
+      tx({ merchant: "AAA" }),
+      tx({ merchant: "BBB", accountId: "acct-2", accountSlug: "coles", accountName: "Coles" }),
+      tx({ merchant: "BBB" }),
+    ]);
+    expect(queueByAccount(items)).toEqual([
+      { slug: "offset", name: "Hopkin Offset", count: 2 },
+      { slug: "coles", name: "Coles", count: 1 },
+    ]);
   });
 });
 

@@ -60,7 +60,7 @@ export default async function ReviewPage({
             {formatMoney(totals.absCents)}
           </span>
           <span className="ml-auto">
-            <UndoButton />
+            <UndoButton reviewSort={sort} />
           </span>
         </div>
 
@@ -121,7 +121,7 @@ export default async function ReviewPage({
             </p>
           </section>
         ) : mode === "merchants" ? (
-          <ReviewClient items={items} categories={categories} totals={totals} byAccount={byAccount} />
+          <ReviewClient items={items} categories={categories} totals={totals} byAccount={byAccount} sort={sort} />
         ) : (
           txPage && (
             <div className="space-y-3">

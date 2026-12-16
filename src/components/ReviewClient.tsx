@@ -7,8 +7,18 @@ import { FLOW_TYPES, FLOW_TYPE_LABELS, FLOW_TYPE_SHORT_LABELS, type FlowType } f
 import { formatMoney, formatSigned } from "@/lib/format";
 import {
   REVIEW_COUNT_EVENT,
+  REVIEW_QUEUE_EVENT,
+  applyMerchantOutcome,
+  firstVisibleKey,
+  nextVisibleKey,
+  queueByAccount,
+  queueTotals,
+  removeTransactionFromQueue,
   reviewProgress,
+  visibleQueueItems,
   type MerchantQueueItem,
+  type QueueFilter,
+  type QueueSort,
   type QueueTotals,
 } from "@/lib/review-queue";
 
@@ -32,24 +42,44 @@ interface Props {
   categories: ReviewCategory[];
   totals: QueueTotals;
   byAccount: { slug: string; name: string; count: number }[];
+  sort: QueueSort;
 }
-
-type QueueFilter = "all" | "pending" | "skipped";
 
 function dispatchCount(count: number) {
   window.dispatchEvent(new CustomEvent<number>(REVIEW_COUNT_EVENT, { detail: count }));
 }
 
-export default function ReviewClient({ items, categories, totals, byAccount }: Props) {
+export default function ReviewClient({ items, categories, totals: initialTotals, sort }: Props) {
   const router = useRouter();
   const [session, setSession] = useState<Session | null>(null);
+  // Local queue state: updated synchronously from apply/undo responses so
+  // totals move in the same render as the confirmation message, then
+  // reconciled with fresh server props after router.refresh().
+  const [queue, setQueue] = useState<MerchantQueueItem[]>(items);
   const [currentKey, setCurrentKey] = useState<string | null>(items[0]?.key ?? null);
   const [filter, setFilter] = useState<QueueFilter>("all");
   const [categoryValue, setCategoryValue] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-  const advanceRef = useRef<{ fromKey: string; oldKeys: string[] } | null>(null);
   const prefillKeyRef = useRef<string | null>(null);
+
+  // Reconcile with server props after a refresh (new sort, new data).
+  useEffect(() => {
+    setQueue(items);
+  }, [items]);
+
+  // Undo responses carry a fresh queue; adopt it immediately.
+  useEffect(() => {
+    function onQueue(event: Event) {
+      const detail = (event as CustomEvent<{ items?: MerchantQueueItem[] }>).detail;
+      if (detail?.items) setQueue(detail.items);
+    }
+    window.addEventListener(REVIEW_QUEUE_EVENT, onQueue);
+    return () => window.removeEventListener(REVIEW_QUEUE_EVENT, onQueue);
+  }, []);
+
+  const totals = useMemo(() => queueTotals(queue), [queue]);
+  const byAccount = useMemo(() => queueByAccount(queue), [queue]);
 
   // Session (starting totals + skipped set) lives in sessionStorage so a
   // refresh mid-review keeps progress; loaded after mount to avoid
@@ -64,9 +94,9 @@ export default function ReviewClient({ items, categories, totals, byAccount }: P
     }
     if (!loaded || typeof loaded.startTransactions !== "number") {
       loaded = {
-        startMerchants: totals.merchants,
-        startTransactions: totals.transactions,
-        startAbsCents: totals.absCents,
+        startMerchants: initialTotals.merchants,
+        startTransactions: initialTotals.transactions,
+        startAbsCents: initialTotals.absCents,
         skipped: [],
       };
     }
@@ -85,46 +115,28 @@ export default function ReviewClient({ items, categories, totals, byAccount }: P
   }, [session]);
 
   const skippedSet = useMemo(() => new Set(session?.skipped ?? []), [session]);
-  const visible = useMemo(() => {
-    if (filter === "skipped") return items.filter((i) => skippedSet.has(i.key));
-    if (filter === "pending") return items.filter((i) => !skippedSet.has(i.key));
-    return items;
-  }, [items, filter, skippedSet]);
+  const visible = useMemo(() => visibleQueueItems(queue, filter, skippedSet), [queue, filter, skippedSet]);
 
-  const current = items.find((i) => i.key === currentKey) ?? visible[0] ?? items[0] ?? null;
+  // The card always reflects the active filter: fall back to the first
+  // visible merchant when the selected one is filtered out.
+  const current = visible.find((i) => i.key === currentKey) ?? visible[0] ?? null;
   const currentVisibleIndex = current ? visible.findIndex((i) => i.key === current.key) : -1;
 
-  // After a refresh (apply/undo), advance past the merchant just handled,
-  // or clamp to a still-existing merchant if the current one vanished.
+  // Keep the selection inside the visible list after queue/filter changes
+  // (undo restoring a merchant, refresh reconciliation, filter switches).
   useEffect(() => {
-    const keys = items.map((i) => i.key);
-    if (advanceRef.current) {
-      const { fromKey, oldKeys } = advanceRef.current;
-      advanceRef.current = null;
-      const pos = oldKeys.indexOf(fromKey);
-      let next: string | undefined;
-      for (let i = pos + 1; i < oldKeys.length; i++) {
-        if (keys.includes(oldKeys[i]) && !skippedSet.has(oldKeys[i])) {
-          next = oldKeys[i];
-          break;
-        }
-      }
-      if (!next) next = keys.find((k) => !skippedSet.has(k)) ?? keys[0];
-      if (next) setCurrentKey(next);
-      return;
+    if (currentKey && !visible.some((i) => i.key === currentKey)) {
+      setCurrentKey(visible[0]?.key ?? null);
     }
-    if (currentKey && !keys.includes(currentKey)) {
-      setCurrentKey(keys.find((k) => !skippedSet.has(k)) ?? keys[0] ?? null);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items]);
+  }, [visible, currentKey]);
 
   // Prefill the picker with the suggestion when the merchant changes.
+  // (Message clearing happens in the navigation handlers, so an apply
+  // confirmation survives the automatic advance to the next merchant.)
   useEffect(() => {
     if (current && prefillKeyRef.current !== current.key) {
       prefillKeyRef.current = current.key;
       setCategoryValue(current.suggestion?.categoryName ?? "");
-      setMessage(null);
     }
   }, [current]);
 
@@ -139,6 +151,14 @@ export default function ReviewClient({ items, categories, totals, byAccount }: P
     setMessage(null);
   }
 
+  function changeFilter(value: QueueFilter) {
+    setFilter(value);
+    // Card and filter must agree immediately: select the first merchant
+    // of the newly filtered list (or none when it is empty).
+    setCurrentKey(firstVisibleKey(queue, value, skippedSet));
+    setMessage(null);
+  }
+
   function step(delta: number) {
     if (visible.length === 0) return;
     const idx = currentVisibleIndex >= 0 ? currentVisibleIndex : 0;
@@ -150,9 +170,12 @@ export default function ReviewClient({ items, categories, totals, byAccount }: P
     if (!current || !session) return;
     const skipped = session.skipped.includes(current.key) ? session.skipped : [...session.skipped, current.key];
     setSession({ ...session, skipped });
-    const keys = items.map((i) => i.key);
-    const pos = keys.indexOf(current.key);
-    const next = keys.slice(pos + 1).find((k) => !skipped.includes(k)) ?? keys.find((k) => !skipped.includes(k));
+    const next = nextVisibleKey(
+      queue.map((i) => i.key),
+      current.key,
+      visibleQueueItems(queue, filter, new Set(skipped)),
+      new Set(skipped),
+    );
     if (next && next !== current.key) {
       jumpTo(next);
     } else {
@@ -163,16 +186,6 @@ export default function ReviewClient({ items, categories, totals, byAccount }: P
   function unskip(key: string) {
     if (!session) return;
     setSession({ ...session, skipped: session.skipped.filter((k) => k !== key) });
-  }
-
-  async function refreshCount() {
-    try {
-      const res = await fetch("/api/review/count");
-      const body = await res.json().catch(() => ({}));
-      if (res.ok && typeof body.count === "number") dispatchCount(body.count);
-    } catch {
-      // Badge refresh is best-effort; the layout refetches on navigation.
-    }
   }
 
   async function applyMerchant(categoryName: string) {
@@ -190,9 +203,24 @@ export default function ReviewClient({ items, categories, totals, byAccount }: P
       setMessage(body.error ?? "Apply failed");
       return;
     }
-    if (session && session.skipped.includes(current.key)) unskip(current.key);
-    advanceRef.current = { fromKey: current.key, oldKeys: items.map((i) => i.key) };
-    if (typeof body.remaining === "number") dispatchCount(body.remaining);
+    // Fold the outcome into local state in the same render as the
+    // confirmation, so totals/progress never lag behind the message.
+    const oldKeys = queue.map((i) => i.key);
+    const nextSkipped = session ? session.skipped.filter((k) => k !== current.key) : [];
+    if (session && nextSkipped.length !== session.skipped.length) {
+      setSession({ ...session, skipped: nextSkipped });
+    }
+    const nextQueue = applyMerchantOutcome(queue, current.key, {
+      changedIds: Array.isArray(body.changedIds) ? body.changedIds : [],
+      changedDebitCents: typeof body.changedDebitCents === "number" ? body.changedDebitCents : 0,
+      changedCreditCents: typeof body.changedCreditCents === "number" ? body.changedCreditCents : 0,
+      changedByAccount: Array.isArray(body.changedByAccount) ? body.changedByAccount : [],
+    });
+    setQueue(nextQueue);
+    setCurrentKey(
+      nextVisibleKey(oldKeys, current.key, visibleQueueItems(nextQueue, filter, new Set(nextSkipped)), new Set(nextSkipped)),
+    );
+    dispatchCount(typeof body.remaining === "number" ? body.remaining : queueTotals(nextQueue).transactions);
     setMessage(
       `Categorised ${body.changed} transaction(s) as ${body.categoryName}` +
         (body.skippedOverride > 0 ? ` (${body.skippedOverride} with a single override skipped)` : ""),
@@ -215,11 +243,16 @@ export default function ReviewClient({ items, categories, totals, byAccount }: P
       setMessage(body.error ?? "Save failed");
       return;
     }
-    if (current.count <= 1) {
-      advanceRef.current = { fromKey: current.key, oldKeys: items.map((i) => i.key) };
+    const oldKeys = queue.map((i) => i.key);
+    const nextQueue = removeTransactionFromQueue(queue, current.key, transactionId);
+    setQueue(nextQueue);
+    if (!nextQueue.some((i) => i.key === current.key)) {
+      setCurrentKey(
+        nextVisibleKey(oldKeys, current.key, visibleQueueItems(nextQueue, filter, skippedSet), skippedSet),
+      );
     }
+    dispatchCount(queueTotals(nextQueue).transactions);
     setMessage(`Categorised 1 transaction as ${categoryValue.trim()}`);
-    await refreshCount();
     router.refresh();
   }
 
@@ -234,7 +267,7 @@ export default function ReviewClient({ items, categories, totals, byAccount }: P
     setMessage("Session progress reset.");
   }
 
-  if (!current) {
+  if (queue.length === 0) {
     return (
       <div className="rounded-lg border border-neutral-200 p-6 text-center dark:border-neutral-800">
         <p className="text-lg font-medium">All caught up</p>
@@ -260,7 +293,7 @@ export default function ReviewClient({ items, categories, totals, byAccount }: P
             </p>
           )}
           <span className="ml-auto flex items-center gap-2">
-            <UndoButton />
+            <UndoButton reviewSort={sort} />
             <button
               onClick={resetSession}
               className="rounded-md border border-neutral-300 px-3 py-1.5 text-sm dark:border-neutral-700"
@@ -293,6 +326,12 @@ export default function ReviewClient({ items, categories, totals, byAccount }: P
       <div className="grid gap-4 lg:grid-cols-[20rem_1fr]">
         {/* Merchant card (first on mobile) */}
         <section className="order-1 rounded-lg border border-neutral-200 p-4 dark:border-neutral-800 lg:order-2">
+          {!current ? (
+            <p className="py-8 text-center text-sm text-neutral-500">
+              Nothing in this filter. Switch filters to keep reviewing.
+            </p>
+          ) : (
+            <>
           <div className="flex flex-wrap items-start gap-2">
             <div className="min-w-0">
               <h2 className="truncate text-lg font-semibold">{current.displayName}</h2>
@@ -478,6 +517,8 @@ export default function ReviewClient({ items, categories, totals, byAccount }: P
               Showing the {current.preview.length} most recent of {current.count.toLocaleString()} transactions.
             </p>
           )}
+            </>
+          )}
         </section>
 
         {/* Jump list */}
@@ -492,7 +533,7 @@ export default function ReviewClient({ items, categories, totals, byAccount }: P
             ).map(([value, label]) => (
               <button
                 key={value}
-                onClick={() => setFilter(value)}
+                onClick={() => changeFilter(value)}
                 className={`rounded-md px-2 py-1 ${
                   filter === value
                     ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900"
@@ -513,7 +554,7 @@ export default function ReviewClient({ items, categories, totals, byAccount }: P
                 key={item.key}
                 onClick={() => jumpTo(item.key)}
                 className={`block w-full rounded-md px-2 py-1.5 text-left text-sm ${
-                  item.key === current.key
+                  item.key === current?.key
                     ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900"
                     : "hover:bg-neutral-100 dark:hover:bg-neutral-800"
                 }`}
@@ -522,7 +563,7 @@ export default function ReviewClient({ items, categories, totals, byAccount }: P
                   <span className="truncate font-medium">{item.displayName}</span>
                   <span className="shrink-0 text-xs">{formatMoney(item.absCents)}</span>
                 </span>
-                <span className={`flex items-center gap-1 text-xs ${item.key === current.key ? "" : "text-neutral-500"}`}>
+                <span className={`flex items-center gap-1 text-xs ${item.key === current?.key ? "" : "text-neutral-500"}`}>
                   {item.count.toLocaleString()} txn · {item.maxDate}
                   {item.suggestion && <span className="rounded-full border border-green-500 px-1 text-[10px]">suggested</span>}
                   {skippedSet.has(item.key) && <span className="rounded-full border border-amber-500 px-1 text-[10px]">skipped</span>}

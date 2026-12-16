@@ -11,6 +11,13 @@ import { merchantKey } from "./merchant";
 /** Window event carrying the fresh uncategorised count after a review edit. */
 export const REVIEW_COUNT_EVENT = "fd:uncategorised-count";
 
+/**
+ * Window event carrying a fresh merchant queue after an undo, so the
+ * review page totals update in the same beat as the undo confirmation
+ * instead of waiting for the server refresh. Detail: { items, remaining }.
+ */
+export const REVIEW_QUEUE_EVENT = "fd:review-queue";
+
 export interface ReviewTxRow {
   id: string;
   date: string;
@@ -143,6 +150,167 @@ export function reviewProgress(startTransactions: number, remainingTransactions:
   if (startTransactions <= 0) return 1;
   const done = startTransactions - remainingTransactions;
   return Math.min(1, Math.max(0, done / startTransactions));
+}
+
+/** Per-account uncategorised counts, derived from queue items. */
+export function queueByAccount(items: MerchantQueueItem[]): QueueAccount[] {
+  const bySlug = new Map<string, QueueAccount>();
+  for (const item of items) {
+    for (const acct of item.accounts) {
+      const existing = bySlug.get(acct.slug);
+      if (existing) existing.count += acct.count;
+      else bySlug.set(acct.slug, { ...acct });
+    }
+  }
+  return [...bySlug.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+}
+
+/* ------------------------------------------------------------------ */
+/* Queue filtering and selection                                       */
+/* ------------------------------------------------------------------ */
+
+export type QueueFilter = "all" | "pending" | "skipped";
+
+/** Items visible under a queue filter ("pending" = not skipped). */
+export function visibleQueueItems(
+  items: MerchantQueueItem[],
+  filter: QueueFilter,
+  skipped: ReadonlySet<string>,
+): MerchantQueueItem[] {
+  if (filter === "skipped") return items.filter((i) => skipped.has(i.key));
+  if (filter === "pending") return items.filter((i) => !skipped.has(i.key));
+  return items;
+}
+
+/** First visible merchant key under a filter, or null when the filter is empty. */
+export function firstVisibleKey(
+  items: MerchantQueueItem[],
+  filter: QueueFilter,
+  skipped: ReadonlySet<string>,
+): string | null {
+  return visibleQueueItems(items, filter, skipped)[0]?.key ?? null;
+}
+
+/**
+ * Pick the merchant to show after `fromKey` leaves the visible list (an
+ * apply cleared it, or it no longer matches the filter): the next visible
+ * merchant after it in the old order, preferring unskipped ones, else the
+ * first visible merchant.
+ */
+export function nextVisibleKey(
+  oldKeys: string[],
+  fromKey: string,
+  visibleItems: MerchantQueueItem[],
+  skipped: ReadonlySet<string>,
+): string | null {
+  const visibleKeys = new Set(visibleItems.map((i) => i.key));
+  const pos = oldKeys.indexOf(fromKey);
+  const after = oldKeys.slice(pos + 1).filter((k) => visibleKeys.has(k));
+  return after.find((k) => !skipped.has(k)) ?? after[0] ?? visibleItems[0]?.key ?? null;
+}
+
+/* ------------------------------------------------------------------ */
+/* Synchronous queue updates after an apply                            */
+/* ------------------------------------------------------------------ */
+
+/** What a merchant apply changed, as reported by the server. */
+export interface MerchantApplyOutcome {
+  changedIds: string[];
+  changedDebitCents: number;
+  changedCreditCents: number;
+  changedByAccount: { slug: string; count: number; debitCents: number; creditCents: number }[];
+}
+
+function rebuildItem(item: MerchantQueueItem, remainingPreview: ReviewTxRow[]): MerchantQueueItem {
+  // Dates are only exact when the preview held every row; otherwise keep
+  // the old range and let the server refresh reconcile it.
+  const hadAllRows = item.count <= item.preview.length;
+  const dates = remainingPreview.map((r) => r.date).sort();
+  return {
+    ...item,
+    preview: remainingPreview,
+    samples: item.samples.filter((r) => remainingPreview.some((p) => p.id === r.id)),
+    ...(hadAllRows && dates.length > 0 ? { minDate: dates[0], maxDate: dates[dates.length - 1] } : {}),
+  };
+}
+
+/**
+ * Fold a merchant-apply outcome into the queue so totals update in the
+ * same render as the confirmation message: subtract the changed rows
+ * (amounts and per-account counts come from the server, so this is exact,
+ * not an estimate), dropping the merchant when nothing remains. Rows
+ * skipped for a single override stay in the queue.
+ */
+export function applyMerchantOutcome(
+  items: MerchantQueueItem[],
+  key: string,
+  outcome: MerchantApplyOutcome,
+): MerchantQueueItem[] {
+  const changedIds = new Set(outcome.changedIds);
+  const result: MerchantQueueItem[] = [];
+  for (const item of items) {
+    if (item.key !== key) {
+      result.push(item);
+      continue;
+    }
+    const count = item.count - outcome.changedIds.length;
+    if (count <= 0) continue;
+    const debitCents = item.debitCents - outcome.changedDebitCents;
+    const creditCents = item.creditCents - outcome.changedCreditCents;
+    const accounts = item.accounts
+      .map((acct) => {
+        const changed = outcome.changedByAccount.find((c) => c.slug === acct.slug);
+        return changed ? { ...acct, count: acct.count - changed.count } : acct;
+      })
+      .filter((acct) => acct.count > 0)
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+    result.push({
+      ...rebuildItem(item, item.preview.filter((r) => !changedIds.has(r.id))),
+      count,
+      debitCents,
+      creditCents,
+      absCents: debitCents + creditCents,
+      accounts,
+    });
+  }
+  return result;
+}
+
+/**
+ * Remove one transaction (single-scope apply) from its merchant's queue
+ * item. The row's amount/account come from the item preview, where the
+ * single-apply button was rendered, so the subtraction is exact.
+ */
+export function removeTransactionFromQueue(
+  items: MerchantQueueItem[],
+  key: string,
+  transactionId: string,
+): MerchantQueueItem[] {
+  const result: MerchantQueueItem[] = [];
+  for (const item of items) {
+    if (item.key !== key) {
+      result.push(item);
+      continue;
+    }
+    const tx = item.preview.find((r) => r.id === transactionId);
+    const count = item.count - 1;
+    if (count <= 0) continue;
+    const debitCents = item.debitCents - (tx?.isDebit ? tx.amountCents : 0);
+    const creditCents = item.creditCents - (tx && !tx.isDebit ? tx.amountCents : 0);
+    const accounts = item.accounts
+      .map((acct) => (tx && acct.slug === tx.accountSlug ? { ...acct, count: acct.count - 1 } : acct))
+      .filter((acct) => acct.count > 0);
+    result.push({
+      ...rebuildItem(item, item.preview.filter((r) => r.id !== transactionId)),
+      count,
+      debitCents,
+      creditCents,
+      absCents: debitCents + creditCents,
+      accounts,
+      overrideCount: item.overrideCount - (tx?.hasSingleOverride ? 1 : 0),
+    });
+  }
+  return result;
 }
 
 /* ------------------------------------------------------------------ */

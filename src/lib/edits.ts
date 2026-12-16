@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { getDb } from "./db/client";
-import { categories, categoryEdits, merchantRules, transactions } from "./db/schema";
+import { accounts, categories, categoryEdits, merchantRules, transactions } from "./db/schema";
 import { defaultFlowTypeForCategoryName, type FlowType } from "./flow-types";
 import { merchantKey } from "./merchant";
 
@@ -122,6 +122,13 @@ export interface ReviewMerchantEditResult extends EditResult {
   skippedOverride: number;
   /** Accounts the merchant rule was upserted for. */
   accounts: number;
+  /** Ids of the transactions actually changed (for synchronous UI updates). */
+  changedIds: string[];
+  /** Debit/credit cents among the changed rows. */
+  changedDebitCents: number;
+  changedCreditCents: number;
+  /** Changed rows grouped by account slug. */
+  changedByAccount: { slug: string; count: number; debitCents: number; creditCents: number }[];
 }
 
 /**
@@ -149,9 +156,13 @@ export async function applyReviewMerchantEdit(params: {
       id: transactions.id,
       merchant: transactions.merchant,
       accountId: transactions.accountId,
+      accountSlug: accounts.slug,
+      amountCents: transactions.amountCents,
+      isDebit: transactions.isDebit,
       hasSingleOverride: transactions.hasSingleOverride,
     })
     .from(transactions)
+    .innerJoin(accounts, eq(transactions.accountId, accounts.id))
     .where(eq(transactions.categoryId, uncat[0].id));
   const group = candidates.filter((c) => merchantKey(c.merchant) === key);
   if (group.length === 0) throw new Error("No uncategorised transactions for this merchant");
@@ -178,7 +189,37 @@ export async function applyReviewMerchantEdit(params: {
     groupId,
     false,
   );
-  return { changed, groupId, categoryName: category.name, skippedOverride, accounts: accountIds.length };
+  // Targets were all Uncategorised and the category differs, so every
+  // target changed; report their amounts so the review UI can update its
+  // totals synchronously instead of waiting for a refresh.
+  const changedByAccountMap = new Map<string, { slug: string; count: number; debitCents: number; creditCents: number }>();
+  let changedDebitCents = 0;
+  let changedCreditCents = 0;
+  for (const t of targets) {
+    if (t.isDebit) changedDebitCents += t.amountCents;
+    else changedCreditCents += t.amountCents;
+    const entry = changedByAccountMap.get(t.accountSlug) ?? {
+      slug: t.accountSlug,
+      count: 0,
+      debitCents: 0,
+      creditCents: 0,
+    };
+    entry.count += 1;
+    if (t.isDebit) entry.debitCents += t.amountCents;
+    else entry.creditCents += t.amountCents;
+    changedByAccountMap.set(t.accountSlug, entry);
+  }
+  return {
+    changed,
+    groupId,
+    categoryName: category.name,
+    skippedOverride,
+    accounts: accountIds.length,
+    changedIds: targets.map((c) => c.id),
+    changedDebitCents,
+    changedCreditCents,
+    changedByAccount: [...changedByAccountMap.values()],
+  };
 }
 
 export async function revertTransaction(transactionId: string): Promise<EditResult> {
