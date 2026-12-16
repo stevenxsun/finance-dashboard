@@ -51,19 +51,13 @@ export default async function ReviewPage({
     const suggestionByKey = new Map(items.map((i) => [i.key, i.suggestion?.categoryName ?? null]));
     const suggestionForMerchant = (merchant: string) => suggestionByKey.get(merchantKey(merchant)) ?? null;
 
-    return (
-      <div className="space-y-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-semibold">Review uncategorised</h1>
-          <span className="text-sm text-neutral-500">
-            {totals.transactions.toLocaleString()} transaction(s) · {totals.merchants.toLocaleString()} merchant(s) ·{" "}
-            {formatMoney(totals.absCents)}
-          </span>
-          <span className="ml-auto">
-            <UndoButton reviewSort={sort} />
-          </span>
-        </div>
+    // In merchant mode the heading + totals line are rendered by
+    // ReviewClient from its local queue state, so they update in the same
+    // render as the progress totals after an apply/undo; the server only
+    // renders the heading for the transactions list and the empty state.
+    const showServerHeader = !(mode === "merchants" && totals.transactions > 0);
 
+    const modeNav = (
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <nav aria-label="Review mode" className="flex gap-1">
             {(
@@ -105,6 +99,25 @@ export default async function ReviewPage({
             </nav>
           )}
         </div>
+    );
+
+    return (
+      <div className="space-y-4">
+        {showServerHeader && (
+          <>
+            <div className="flex flex-wrap items-center gap-3">
+              <h1 className="text-2xl font-semibold">Review uncategorised</h1>
+              <span className="text-sm text-neutral-500">
+                {totals.transactions.toLocaleString()} transaction(s) · {totals.merchants.toLocaleString()} merchant(s) ·{" "}
+                {formatMoney(totals.absCents)}
+              </span>
+              <span className="ml-auto">
+                <UndoButton reviewSort={sort} />
+              </span>
+            </div>
+            {modeNav}
+          </>
+        )}
 
         {totals.transactions === 0 ? (
           <section className="rounded-lg border border-green-300 bg-green-50 p-8 text-center dark:border-green-800 dark:bg-green-950">
@@ -121,7 +134,9 @@ export default async function ReviewPage({
             </p>
           </section>
         ) : mode === "merchants" ? (
-          <ReviewClient items={items} categories={categories} totals={totals} byAccount={byAccount} sort={sort} />
+          <ReviewClient items={items} categories={categories} totals={totals} byAccount={byAccount} sort={sort}>
+            {modeNav}
+          </ReviewClient>
         ) : (
           txPage && (
             <div className="space-y-3">

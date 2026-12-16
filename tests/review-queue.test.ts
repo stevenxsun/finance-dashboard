@@ -10,6 +10,7 @@ import {
   queueTotals,
   removeTransactionFromQueue,
   reviewProgress,
+  reviewSubheading,
   sortQueue,
   suggestForMerchant,
   visibleQueueItems,
@@ -113,6 +114,30 @@ describe("queueTotals and reviewProgress", () => {
   it("totals merchants, transactions and dollars", () => {
     const items = groupUncategorised([tx({}), tx({ merchant: "OTHER", amountCents: 250, isDebit: false })]);
     expect(queueTotals(items)).toEqual({ merchants: 2, transactions: 2, absCents: 1250 });
+  });
+
+  it("subheading renders the queue totals line", () => {
+    expect(reviewSubheading({ merchants: 2, transactions: 1449, absCents: 84386493 })).toBe(
+      "1,449 transaction(s) · 2 merchant(s) · $843,864.93",
+    );
+    expect(reviewSubheading({ merchants: 0, transactions: 0, absCents: 0 })).toBe(
+      "0 transaction(s) · 0 merchant(s) · $0.00",
+    );
+  });
+
+  it("subheading follows local queue updates in the same derivation as the totals", () => {
+    const items = groupUncategorised([
+      tx({ id: "a", merchant: "FAKE GROCER", amountCents: 1000 }),
+      tx({ id: "b", merchant: "OTHER SHOP", amountCents: 250, isDebit: false }),
+    ]);
+    expect(reviewSubheading(queueTotals(items))).toBe("2 transaction(s) · 2 merchant(s) · $12.50");
+    const next = applyMerchantOutcome(items, items[0].key, {
+      changedIds: ["a"],
+      changedDebitCents: 1000,
+      changedCreditCents: 0,
+      changedByAccount: [{ slug: "offset", count: 1, debitCents: 1000, creditCents: 0 }],
+    });
+    expect(reviewSubheading(queueTotals(next))).toBe("1 transaction(s) · 1 merchant(s) · $2.50");
   });
 
   it("progress is the cleared fraction, clamped", () => {

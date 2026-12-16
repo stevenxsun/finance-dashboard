@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import UndoButton from "@/components/UndoButton";
 import { FLOW_TYPES, FLOW_TYPE_LABELS, FLOW_TYPE_SHORT_LABELS, type FlowType } from "@/lib/flow-types";
@@ -15,6 +15,7 @@ import {
   queueTotals,
   removeTransactionFromQueue,
   reviewProgress,
+  reviewSubheading,
   visibleQueueItems,
   type MerchantQueueItem,
   type QueueFilter,
@@ -43,13 +44,15 @@ interface Props {
   totals: QueueTotals;
   byAccount: { slug: string; name: string; count: number }[];
   sort: QueueSort;
+  /** Server-rendered mode/sort nav, shown between the heading and the queue. */
+  children?: ReactNode;
 }
 
 function dispatchCount(count: number) {
   window.dispatchEvent(new CustomEvent<number>(REVIEW_COUNT_EVENT, { detail: count }));
 }
 
-export default function ReviewClient({ items, categories, totals: initialTotals, sort }: Props) {
+export default function ReviewClient({ items, categories, totals: initialTotals, sort, children }: Props) {
   const router = useRouter();
   const [session, setSession] = useState<Session | null>(null);
   // Local queue state: updated synchronously from apply/undo responses so
@@ -267,17 +270,36 @@ export default function ReviewClient({ items, categories, totals: initialTotals,
     setMessage("Session progress reset.");
   }
 
+  // Page heading + totals line live here (not in the server page) so the
+  // subheading derives from the same local queue state as the progress
+  // totals and updates in the same render after an apply/undo.
+  const header = (
+    <div className="flex flex-wrap items-center gap-3">
+      <h1 className="text-2xl font-semibold">Review uncategorised</h1>
+      <span className="text-sm text-neutral-500">{reviewSubheading(totals)}</span>
+      <span className="ml-auto">
+        <UndoButton reviewSort={sort} />
+      </span>
+    </div>
+  );
+
   if (queue.length === 0) {
     return (
-      <div className="rounded-lg border border-neutral-200 p-6 text-center dark:border-neutral-800">
-        <p className="text-lg font-medium">All caught up</p>
-        <p className="mt-1 text-sm text-neutral-500">Nothing is uncategorised right now.</p>
+      <div className="space-y-4">
+        {header}
+        {children}
+        <div className="rounded-lg border border-neutral-200 p-6 text-center dark:border-neutral-800">
+          <p className="text-lg font-medium">All caught up</p>
+          <p className="mt-1 text-sm text-neutral-500">Nothing is uncategorised right now.</p>
+        </div>
       </div>
     );
   }
 
   return (
     <div className="space-y-4">
+      {header}
+      {children}
       {/* Progress header */}
       <section className="rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">

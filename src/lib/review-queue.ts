@@ -1,3 +1,4 @@
+import { formatMoney } from "./format";
 import { UNCATEGORISED } from "./holistic";
 import { merchantKey } from "./merchant";
 
@@ -143,6 +144,15 @@ export function queueTotals(items: MerchantQueueItem[]): QueueTotals {
     transactions: items.reduce((sum, i) => sum + i.count, 0),
     absCents: items.reduce((sum, i) => sum + i.absCents, 0),
   };
+}
+
+/**
+ * The grey totals line under the "Review uncategorised" heading. Derived
+ * from the same queue totals the progress header uses, so every visible
+ * count moves in the same render after an apply/undo.
+ */
+export function reviewSubheading(totals: QueueTotals): string {
+  return `${totals.transactions.toLocaleString()} transaction(s) · ${totals.merchants.toLocaleString()} merchant(s) · ${formatMoney(totals.absCents)}`;
 }
 
 /** Session progress: fraction of the starting transaction count cleared. */
