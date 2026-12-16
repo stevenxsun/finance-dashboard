@@ -137,14 +137,19 @@ describe("applySharedFilterChange", () => {
 });
 
 describe("stripSharedFilters", () => {
-  it("removes shared filters and pagination, keeps page-specific params", () => {
-    const next = stripSharedFilters(params("from=2025-01-01&account=offset&operating=1&q=rent&page=2"));
-    expect(next.toString()).toBe("q=rent");
+  it("removes shared filters, flow, and pagination, keeps page-local search state", () => {
+    const next = stripSharedFilters(
+      params(
+        "from=2025-01-01&account=offset&operating=1&flow=non_operating&q=rent&category=cat-1&type=debit&edited=1&merchant=Cafe&page=2",
+      ),
+    );
+    expect(next.toString()).toBe("q=rent&category=cat-1&type=debit&edited=1&merchant=Cafe");
   });
 
   it("leaves no shared keys, so a cleared storage cannot restore them", () => {
-    const next = stripSharedFilters(params("account=all&to=2025-12-31"));
+    const next = stripSharedFilters(params("account=all&to=2025-12-31&flow=earned_income"));
     expect(hasSharedParams(next)).toBe(false);
+    expect(next.has("flow")).toBe(false);
   });
 });
 

@@ -4,9 +4,11 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { FILTER_STORAGE_KEY, stripSharedFilters } from "@/lib/shared-filters";
 
 /**
- * Clears the shared filters back to defaults: removes the localStorage
- * copy and replaces the URL with shared keys stripped (page-specific
- * params kept), so the persistence restore does not bring them back.
+ * Clears the resettable filters back to defaults: removes the localStorage
+ * copy and replaces the URL with the shared keys, `flow`, and pagination
+ * stripped. Page-local search state (for example `q`, `category`, `type`,
+ * and `edited`) is kept, so Reset returns the shared view to defaults
+ * without discarding the current page's search controls.
  */
 export default function ResetFiltersButton() {
   const pathname = usePathname();

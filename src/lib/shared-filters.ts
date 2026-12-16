@@ -4,8 +4,10 @@
  * The shared filters (period, account, operating-cashflow mode) live in URL
  * search params, which are the source of truth. They are mirrored to
  * localStorage so they survive reloads and fresh visits, and tab navigation
- * carries them across pages. Page-specific params (search text, category,
- * pagination, ...) are never treated as shared.
+ * carries them across pages. Page-specific params are not shared or stored.
+ * Reset is intentionally broader than the shared set: it also clears the
+ * page-level `flow` filter (and pagination), while preserving local search
+ * state such as `q`, `category`, `type`, and `edited`.
  */
 
 export const SHARED_FILTER_KEYS = ["from", "to", "account", "operating"] as const;
@@ -146,10 +148,16 @@ export function applySharedFilterChange(
   return next;
 }
 
-/** Remove shared filters (and pagination) for a reset, keeping page-specific params. */
+/**
+ * Remove the resettable filters for a reset. This includes the shared keys,
+ * the page-level `flow` filter, and pagination. Other page-local search
+ * state (`q`, `category`, `type`, `edited`, `merchant`, ...) is preserved so
+ * Reset does not silently discard what the user typed or selected locally.
+ */
 export function stripSharedFilters(current: URLSearchParams): URLSearchParams {
   const next = new URLSearchParams(current);
   for (const k of SHARED_FILTER_KEYS) next.delete(k);
+  next.delete("flow");
   next.delete("page");
   return next;
 }
