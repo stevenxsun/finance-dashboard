@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  adoptServerQueue,
   applyMerchantOutcome,
   attachSuggestions,
   buildEvidence,
@@ -13,6 +14,7 @@ import {
   reviewSubheading,
   sortQueue,
   suggestForMerchant,
+  totalsEqual,
   visibleQueueItems,
   type ReviewTxRow,
 } from "@/lib/review-queue";
@@ -140,12 +142,73 @@ describe("queueTotals and reviewProgress", () => {
     expect(reviewSubheading(queueTotals(next))).toBe("1 transaction(s) · 1 merchant(s) · $2.50");
   });
 
+  it("subheading and totals restore together after an undo-style queue replacement", () => {
+    const items = groupUncategorised([
+      tx({ id: "a", merchant: "FAKE GROCER", amountCents: 1000 }),
+      tx({ id: "b", merchant: "OTHER SHOP", amountCents: 250, isDebit: false }),
+    ]);
+    const applied = applyMerchantOutcome(items, items[0].key, {
+      changedIds: ["a"],
+      changedDebitCents: 1000,
+      changedCreditCents: 0,
+      changedByAccount: [{ slug: "offset", count: 1, debitCents: 1000, creditCents: 0 }],
+    });
+    expect(queueTotals(applied)).toEqual({ merchants: 1, transactions: 1, absCents: 250 });
+    // Undo adopts the server's restored queue wholesale; every derived
+    // line (subheading, progress totals, account chips) reads from that
+    // same snapshot, so they restore in the same render.
+    const restored = items;
+    const totals = queueTotals(restored);
+    expect(totals).toEqual({ merchants: 2, transactions: 2, absCents: 1250 });
+    expect(reviewSubheading(totals)).toBe("2 transaction(s) · 2 merchant(s) · $12.50");
+    expect(queueByAccount(restored)).toEqual([{ slug: "offset", name: "Hopkin Offset", count: 2 }]);
+  });
+
+  it("totalsEqual compares all three fields", () => {
+    const t = { merchants: 2, transactions: 3, absCents: 400 };
+    expect(totalsEqual(t, { ...t })).toBe(true);
+    expect(totalsEqual(t, { ...t, merchants: 1 })).toBe(false);
+    expect(totalsEqual(t, { ...t, transactions: 2 })).toBe(false);
+    expect(totalsEqual(t, { ...t, absCents: 401 })).toBe(false);
+  });
+
   it("progress is the cleared fraction, clamped", () => {
     expect(reviewProgress(100, 25)).toBe(0.75);
     expect(reviewProgress(100, 100)).toBe(0);
     expect(reviewProgress(100, 0)).toBe(1);
     expect(reviewProgress(0, 0)).toBe(1);
     expect(reviewProgress(100, 150)).toBe(0);
+  });
+});
+
+describe("adoptServerQueue", () => {
+  const before = { merchants: 792, transactions: 1374, absCents: 80710356 };
+  const afterApply = { merchants: 791, transactions: 1373, absCents: 80710255 };
+
+  it("adopts when there is no local change to protect", () => {
+    expect(adoptServerQueue(null, before)).toBe(true);
+  });
+
+  it("adopts the payload that matches the post-change totals (server caught up)", () => {
+    expect(adoptServerQueue({ before, after: afterApply }, afterApply)).toBe(true);
+  });
+
+  it("ignores a stale payload carrying the pre-change totals", () => {
+    expect(adoptServerQueue({ before, after: afterApply }, before)).toBe(false);
+  });
+
+  it("after an undo, ignores the in-flight post-apply payload and adopts the restored one", () => {
+    // Undo sets the guard from the post-apply totals to the restored
+    // totals; the apply's late refresh payload still carries the
+    // post-apply totals and must not overwrite the restored queue.
+    const guard = { before: afterApply, after: before };
+    expect(adoptServerQueue(guard, afterApply)).toBe(false);
+    expect(adoptServerQueue(guard, before)).toBe(true);
+  });
+
+  it("adopts a payload matching neither side (external change wins)", () => {
+    const external = { merchants: 700, transactions: 1200, absCents: 50000000 };
+    expect(adoptServerQueue({ before, after: afterApply }, external)).toBe(true);
   });
 });
 

@@ -146,6 +146,35 @@ export function queueTotals(items: MerchantQueueItem[]): QueueTotals {
   };
 }
 
+export function totalsEqual(a: QueueTotals, b: QueueTotals): boolean {
+  return a.merchants === b.merchants && a.transactions === b.transactions && a.absCents === b.absCents;
+}
+
+/**
+ * Guard against a stale server refresh overwriting a queue that was
+ * already updated locally from an apply/undo response. A refresh payload
+ * generated before the local change committed still carries the
+ * pre-change totals; adopting it would resurrect the old queue (and its
+ * totals) over the restored one. A payload matching the post-change
+ * totals is the server catching up; a payload matching neither is an
+ * external change and wins. The guard is consumed by the first payload
+ * judged against it.
+ */
+export interface QueueSyncGuard {
+  /** Totals before the local apply/undo. */
+  before: QueueTotals;
+  /** Totals after the local apply/undo (the server's committed state). */
+  after: QueueTotals;
+}
+
+/** Should a fresh server queue replace the locally-updated one? */
+export function adoptServerQueue(guard: QueueSyncGuard | null, incoming: QueueTotals): boolean {
+  if (!guard) return true;
+  if (totalsEqual(incoming, guard.after)) return true;
+  if (totalsEqual(incoming, guard.before)) return false;
+  return true;
+}
+
 /**
  * The grey totals line under the "Review uncategorised" heading. Derived
  * from the same queue totals the progress header uses, so every visible

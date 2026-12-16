@@ -8,6 +8,7 @@ import { formatMoney, formatSigned } from "@/lib/format";
 import {
   REVIEW_COUNT_EVENT,
   REVIEW_QUEUE_EVENT,
+  adoptServerQueue,
   applyMerchantOutcome,
   firstVisibleKey,
   nextVisibleKey,
@@ -20,6 +21,7 @@ import {
   type MerchantQueueItem,
   type QueueFilter,
   type QueueSort,
+  type QueueSyncGuard,
   type QueueTotals,
 } from "@/lib/review-queue";
 
@@ -65,24 +67,47 @@ export default function ReviewClient({ items, categories, totals: initialTotals,
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const prefillKeyRef = useRef<string | null>(null);
+  // Set whenever the queue is updated locally from an apply/undo
+  // response, so the props reconciliation below can tell a stale
+  // in-flight refresh payload (generated before that change committed)
+  // apart from the server catching up.
+  const syncGuardRef = useRef<QueueSyncGuard | null>(null);
 
-  // Reconcile with server props after a refresh (new sort, new data).
+  // Derived inline on every render (cheap at queue scale) so the
+  // subheading, progress totals and account chips always come from the
+  // same queue snapshot and can never lag one another.
+  const totals = queueTotals(queue);
+  const byAccount = queueByAccount(queue);
+
+  // Latest totals for the undo event handler, which is registered once.
+  const totalsRef = useRef(totals);
   useEffect(() => {
-    setQueue(items);
+    totalsRef.current = totals;
+  }, [totals]);
+
+  // Reconcile with server props after a refresh (new sort, new data),
+  // unless the payload predates a local apply/undo — adopting that
+  // would resurrect the pre-change queue over the restored one.
+  useEffect(() => {
+    const adopt = adoptServerQueue(syncGuardRef.current, queueTotals(items));
+    syncGuardRef.current = null;
+    if (adopt) setQueue(items);
   }, [items]);
 
-  // Undo responses carry a fresh queue; adopt it immediately.
+  // Undo responses carry a fresh queue; adopt it immediately. The undo
+  // also replaces any apply confirmation still on screen.
   useEffect(() => {
     function onQueue(event: Event) {
       const detail = (event as CustomEvent<{ items?: MerchantQueueItem[] }>).detail;
-      if (detail?.items) setQueue(detail.items);
+      if (detail?.items) {
+        syncGuardRef.current = { before: totalsRef.current, after: queueTotals(detail.items) };
+        setQueue(detail.items);
+        setMessage(null);
+      }
     }
     window.addEventListener(REVIEW_QUEUE_EVENT, onQueue);
     return () => window.removeEventListener(REVIEW_QUEUE_EVENT, onQueue);
   }, []);
-
-  const totals = useMemo(() => queueTotals(queue), [queue]);
-  const byAccount = useMemo(() => queueByAccount(queue), [queue]);
 
   // Session (starting totals + skipped set) lives in sessionStorage so a
   // refresh mid-review keeps progress; loaded after mount to avoid
@@ -219,6 +244,7 @@ export default function ReviewClient({ items, categories, totals: initialTotals,
       changedCreditCents: typeof body.changedCreditCents === "number" ? body.changedCreditCents : 0,
       changedByAccount: Array.isArray(body.changedByAccount) ? body.changedByAccount : [],
     });
+    syncGuardRef.current = { before: totals, after: queueTotals(nextQueue) };
     setQueue(nextQueue);
     setCurrentKey(
       nextVisibleKey(oldKeys, current.key, visibleQueueItems(nextQueue, filter, new Set(nextSkipped)), new Set(nextSkipped)),
@@ -248,6 +274,7 @@ export default function ReviewClient({ items, categories, totals: initialTotals,
     }
     const oldKeys = queue.map((i) => i.key);
     const nextQueue = removeTransactionFromQueue(queue, current.key, transactionId);
+    syncGuardRef.current = { before: totals, after: queueTotals(nextQueue) };
     setQueue(nextQueue);
     if (!nextQueue.some((i) => i.key === current.key)) {
       setCurrentKey(
