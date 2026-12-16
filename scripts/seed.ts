@@ -10,7 +10,8 @@ import { eq } from "drizzle-orm";
 import { getDb } from "../src/lib/db/client";
 import { accounts, categories, importBatches, merchantRules, transactions } from "../src/lib/db/schema";
 import { assignSourceHashes, fileSha256 } from "../src/lib/hash";
-import { INTERNAL_CATEGORY, UNCATEGORISED } from "../src/lib/holistic";
+import { defaultFlowTypeForCategoryName } from "../src/lib/flow-types";
+import { UNCATEGORISED } from "../src/lib/holistic";
 import { merchantKey } from "../src/lib/merchant";
 import { decodeSeedData, modeCategoryByMerchant } from "../src/lib/seed-decode";
 
@@ -56,7 +57,7 @@ async function main() {
   for (const name of categoryNames) {
     const inserted = await db
       .insert(categories)
-      .values({ name, isCustom: false })
+      .values({ name, isCustom: false, flowType: defaultFlowTypeForCategoryName(name) })
       .onConflictDoNothing({ target: categories.name })
       .returning({ id: categories.id });
     if (inserted[0]) {
@@ -114,7 +115,7 @@ async function main() {
         originalCategoryId: categoryId,
         categoryId,
         hasSingleOverride: false,
-        isInternal: h.category === INTERNAL_CATEGORY,
+        isInternal: defaultFlowTypeForCategoryName(h.category) === "internal",
         importBatchId: batchId,
         raw: null,
       };

@@ -4,14 +4,18 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { apiError } from "@/lib/api-helpers";
 import { getDb } from "@/lib/db/client";
-import { accounts, categoryEdits, merchantRules, transactions } from "@/lib/db/schema";
+import { accounts, categories, categoryEdits, merchantRules, transactions } from "@/lib/db/schema";
 import { getOrCreateCategory } from "@/lib/edits";
-import { INTERNAL_CATEGORY } from "@/lib/holistic";
+import { FLOW_TYPES } from "@/lib/flow-types";
 import { merchantKey } from "@/lib/merchant";
 
 const schema = z.object({
   version: z.number(),
-  customCategories: z.array(z.string()).default([]),
+  // v1 files list plain names; v2 adds flow types.
+  customCategories: z
+    .array(z.union([z.string(), z.object({ name: z.string(), flowType: z.enum(FLOW_TYPES).optional() })]))
+    .default([]),
+  categoryFlowTypes: z.record(z.string(), z.enum(FLOW_TYPES)).default({}),
   merchantRules: z
     .array(z.object({ accountSlug: z.string(), merchantKey: z.string(), categoryName: z.string() }))
     .default([]),
@@ -30,7 +34,20 @@ export async function POST(request: NextRequest) {
     let overridesApplied = 0;
     let overridesMissing = 0;
 
-    for (const name of parsed.data.customCategories) await getOrCreateCategory(name);
+    for (const entry of parsed.data.customCategories) {
+      if (typeof entry === "string") await getOrCreateCategory(entry);
+      else await getOrCreateCategory(entry.name, entry.flowType);
+    }
+    // Restore manual flow-type choices (v2+). Applied to categories that
+    // exist by name; is_internal is kept in sync for back-compat.
+    for (const [name, flowType] of Object.entries(parsed.data.categoryFlowTypes)) {
+      const cat = await getOrCreateCategory(name, flowType);
+      await db.update(categories).set({ flowType }).where(eq(categories.id, cat.id));
+      await db
+        .update(transactions)
+        .set({ isInternal: flowType === "internal" })
+        .where(eq(transactions.categoryId, cat.id));
+    }
 
     const acctRows = await db.select().from(accounts);
     const acctBySlug = new Map(acctRows.map((a) => [a.slug, a]));
@@ -54,7 +71,7 @@ export async function POST(request: NextRequest) {
         if (merchantKey(tx.merchant) !== rule.merchantKey || tx.hasSingleOverride || tx.categoryId === category.id) continue;
         await db
           .update(transactions)
-          .set({ categoryId: category.id, isInternal: category.name === INTERNAL_CATEGORY, updatedAt: new Date() })
+          .set({ categoryId: category.id, isInternal: category.flowType === "internal", updatedAt: new Date() })
           .where(eq(transactions.id, tx.id));
         await db.insert(categoryEdits).values({
           transactionId: tx.id,
@@ -84,7 +101,7 @@ export async function POST(request: NextRequest) {
         .update(transactions)
         .set({
           categoryId: category.id,
-          isInternal: category.name === INTERNAL_CATEGORY,
+          isInternal: category.flowType === "internal",
           hasSingleOverride: true,
           updatedAt: new Date(),
         })

@@ -4,7 +4,7 @@ import { getDb } from "./db/client";
 import { accounts, categories, categoryEdits, importBatches, merchantRules, transactions } from "./db/schema";
 import { getOrCreateCategory } from "./edits";
 import { assignSourceHashes } from "./hash";
-import { INTERNAL_CATEGORY, UNCATEGORISED } from "./holistic";
+import { UNCATEGORISED } from "./holistic";
 import { balanceWarnings, coverageWarnings, suggestCategory, type RuleLike } from "./parsers/categorize";
 import type { ParseResult } from "./parsers/types";
 
@@ -186,7 +186,7 @@ export async function confirmImport(params: {
 
   let inserted = 0;
   let skipped = 0;
-  const categoryCache = new Map<string, { id: string; name: string }>();
+  const categoryCache = new Map<string, { id: string; name: string; flowType: string }>();
   const CHUNK = 200;
   for (let i = 0; i < hashed.length; i += CHUNK) {
     const chunk = hashed.slice(i, i + CHUNK);
@@ -209,7 +209,7 @@ export async function confirmImport(params: {
         originalCategoryId: cat.id,
         categoryId: cat.id,
         hasSingleOverride: false,
-        isInternal: cat.name === INTERNAL_CATEGORY,
+        isInternal: cat.flowType === "internal",
         importBatchId: batchId,
         raw: h.raw ?? null,
       });

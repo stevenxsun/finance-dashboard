@@ -25,10 +25,17 @@ browser localStorage.
   cookie (jose, httpOnly) is verified by middleware on every route except
   `/login` and the self-guarding `/setup`. There is no public access to
   any data page or API.
-- **Holistic rules:** `Card Repayment (Internal)` is excluded from income and
-  spend; `Refunds & Credits` credits offset spend; debits are spend; other
-  credits are income. "Operating cashflow only" additionally excludes
-  international inflows, loan drawdowns and capital/family transfers.
+- **Flow types:** every category has a `flow_type` roll-up — `earned_income`
+  (salary and other earned credits, net), `living_expense` (family-life
+  spend, net of refund credits), `non_operating` (credits/debts that are
+  neither income nor expenses: investment and family transfers, loan
+  drawdowns/repayments) and `internal` (card repayments, excluded
+  everywhere). The Overview shows the three blocks separately with
+  operating surplus (earned − living) and savings rate; "Operating only"
+  (`operating=1`) restricts views to earned + living. Flow types are
+  editable per category in Settings; individual items are fixed by
+  re-categorising them. Defaults come from the name mapping in
+  `src/lib/flow-types.ts` (unknowns default to living expense).
 - **Category edits:** every change writes a `category_edits` audit row.
   Single-transaction edits set `has_single_override`; merchant-scope edits
   update all of that merchant's transactions on the account except
@@ -160,11 +167,13 @@ flagged).
 
 ## Settings
 
-- Add or rename categories (system categories used by the holistic
-  calculations are rename-protected).
+- Add or rename categories and set each category's flow type (the two
+  system categories — card repayments and refunds — are rename-protected,
+  but their flow type can be changed).
 - Review and delete merchant rules.
-- Export/import a JSON backup of your category edits (custom categories,
-  manual merchant rules, single overrides).
+- Export/import a JSON backup of your category edits (custom categories
+  with flow types, all category flow-type choices, manual merchant rules,
+  single overrides).
 - Reset all edits back to original categories (requires typing `RESET`).
 - Change the admin password (current password required).
 - Database status: row counts and date coverage per account.

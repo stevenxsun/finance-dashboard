@@ -27,9 +27,11 @@ export async function GET() {
       .innerJoin(accounts, eq(merchantRules.accountId, accounts.id))
       .where(and(eq(merchantRules.source, "manual")));
     const payload = {
-      version: 1,
+      version: 2,
       exportedAt: new Date().toISOString(),
-      customCategories: catRows.filter((c) => c.isCustom).map((c) => c.name),
+      customCategories: catRows.filter((c) => c.isCustom).map((c) => ({ name: c.name, flowType: c.flowType })),
+      // Flow type for every category, so manual flow choices survive a restore.
+      categoryFlowTypes: Object.fromEntries(catRows.map((c) => [c.name, c.flowType])),
       merchantRules: rules.map((r) => ({
         accountSlug: r.accountSlug,
         merchantKey: r.merchantKey,

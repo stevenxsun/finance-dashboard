@@ -2,13 +2,15 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { FLOW_TYPES, FLOW_TYPE_LABELS, type FlowType } from "@/lib/flow-types";
 
-interface Category { id: string; name: string; isCustom: boolean }
+interface Category { id: string; name: string; isCustom: boolean; flowType: FlowType }
 interface Rule { id: string; merchantKey: string; source: string; accountName: string; categoryName: string }
 
 export default function SettingsClient({ categories, rules }: { categories: Category[]; rules: Rule[] }) {
   const router = useRouter();
   const [newCategory, setNewCategory] = useState("");
+  const [newCategoryFlow, setNewCategoryFlow] = useState<FlowType>("living_expense");
   const [renames, setRenames] = useState<Record<string, string>>({});
   const [resetText, setResetText] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
@@ -36,9 +38,14 @@ export default function SettingsClient({ categories, rules }: { categories: Cate
 
   async function addCategory(e: React.FormEvent) {
     e.preventDefault();
-    if (await call("/api/categories", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: newCategory }) }, "Category added.")) {
+    if (await call("/api/categories", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: newCategory, flowType: newCategoryFlow }) }, "Category added.")) {
       setNewCategory("");
+      setNewCategoryFlow("living_expense");
     }
+  }
+
+  async function changeFlowType(id: string, flowType: FlowType) {
+    await call("/api/categories", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, flowType }) }, "Flow type updated. Totals now count this category accordingly.");
   }
 
   async function renameCategory(id: string) {
@@ -97,14 +104,29 @@ export default function SettingsClient({ categories, rules }: { categories: Cate
 
       <section className="rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
         <h2 className="mb-2 font-semibold">Categories</h2>
-        <form onSubmit={addCategory} className="mb-3 flex gap-2">
+        <form onSubmit={addCategory} className="mb-3 flex flex-wrap gap-2">
           <input value={newCategory} onChange={(e) => setNewCategory(e.target.value)} placeholder="New category name" className="rounded-md border border-neutral-300 px-2 py-1.5 text-sm dark:border-neutral-700 dark:bg-neutral-900" />
+          <select value={newCategoryFlow} onChange={(e) => setNewCategoryFlow(e.target.value as FlowType)} className="rounded-md border border-neutral-300 px-2 py-1.5 text-sm dark:border-neutral-700 dark:bg-neutral-900">
+            {FLOW_TYPES.map((ft) => (
+              <option key={ft} value={ft}>{FLOW_TYPE_LABELS[ft]}</option>
+            ))}
+          </select>
           <button disabled={busy} className="rounded-md bg-neutral-900 px-3 py-1.5 text-sm text-white disabled:opacity-50 dark:bg-white dark:text-neutral-900">Add</button>
         </form>
         <ul className="space-y-1 text-sm">
           {categories.map((c) => (
             <li key={c.id} className="flex flex-wrap items-center gap-2 border-t border-neutral-100 py-1.5 dark:border-neutral-800">
               <span className="min-w-56">{c.name}{c.isCustom ? " (custom)" : ""}</span>
+              <select
+                value={c.flowType}
+                disabled={busy}
+                onChange={(e) => changeFlowType(c.id, e.target.value as FlowType)}
+                className="rounded-md border border-neutral-300 px-2 py-1 text-sm dark:border-neutral-700 dark:bg-neutral-900"
+              >
+                {FLOW_TYPES.map((ft) => (
+                  <option key={ft} value={ft}>{FLOW_TYPE_LABELS[ft]}</option>
+                ))}
+              </select>
               <input
                 value={renames[c.id] ?? ""}
                 onChange={(e) => setRenames((prev) => ({ ...prev, [c.id]: e.target.value }))}
@@ -115,7 +137,13 @@ export default function SettingsClient({ categories, rules }: { categories: Cate
             </li>
           ))}
         </ul>
-        <p className="mt-2 text-xs text-neutral-500">Renaming updates the category name everywhere; transactions keep their assignment. System categories used by holistic calculations cannot be renamed.</p>
+        <p className="mt-2 text-xs text-neutral-500">
+          Flow type decides how a category counts: earned income, living expenses, non-operating flows (investment/family
+          transfers, loans), or internal (excluded). Change it here to move a whole category between the Overview blocks;
+          use Transactions category edits for individual items. Renaming updates the name everywhere; transactions keep
+          their assignment. The two system categories (card repayments, refunds) cannot be renamed, but their flow type
+          can be changed.
+        </p>
       </section>
 
       <section className="rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">

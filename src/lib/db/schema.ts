@@ -24,6 +24,12 @@ export const categories = pgTable("categories", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull().unique(),
   isCustom: boolean("is_custom").notNull().default(false),
+  // Roll-up dimension: how this category counts (see src/lib/flow-types.ts).
+  flowType: text("flow_type", {
+    enum: ["earned_income", "living_expense", "non_operating", "internal"],
+  })
+    .notNull()
+    .default("living_expense"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

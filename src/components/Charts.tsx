@@ -2,9 +2,10 @@
 
 import {
   Bar,
-  BarChart,
   CartesianGrid,
   Cell,
+  ComposedChart,
+  Legend,
   Line,
   LineChart,
   Pie,
@@ -19,25 +20,33 @@ import type { CategoryTotal, MonthlyPoint } from "@/lib/queries";
 
 const COLORS = ["#2563eb", "#16a34a", "#dc2626", "#9333ea", "#ea580c", "#0891b2", "#ca8a04", "#db2777", "#4d7c0f", "#475569", "#7c3aed", "#0f766e"];
 
-export function MonthlyChart({ data }: { data: MonthlyPoint[] }) {
+const moneyTick = (v: number) => `$${Math.round(v / 1000)}k`;
+const moneyTooltip = (value: unknown) => formatMoney(Math.round(Number(value) * 100));
+
+/** Earned vs living bars per month, with non-operating net as a line. */
+export function FlowMonthlyChart({ data, showNonOperating = true }: { data: MonthlyPoint[]; showNonOperating?: boolean }) {
   const chartData = data.map((d) => ({
     month: d.month,
-    Income: d.incomeCents / 100,
-    Spend: d.spendNetCents / 100,
-    Net: d.netCents / 100,
+    Earned: d.earnedCents / 100,
+    Living: d.livingCents / 100,
+    "Non-op net": d.nonOperatingNetCents / 100,
   }));
   if (chartData.length === 0) return <p className="text-sm text-neutral-500">No data for this period.</p>;
   return (
     <div className="h-80 w-full">
       <ResponsiveContainer>
-        <BarChart data={chartData}>
+        <ComposedChart data={chartData}>
           <CartesianGrid strokeDasharray="3 3" />
           <XAxis dataKey="month" tick={{ fontSize: 11 }} interval="preserveStartEnd" />
-          <YAxis tick={{ fontSize: 11 }} tickFormatter={(v: number) => `$${Math.round(v / 1000)}k`} />
-          <Tooltip formatter={(value) => formatMoney(Math.round(Number(value) * 100))} />
-          <Bar dataKey="Income" fill="#16a34a" />
-          <Bar dataKey="Spend" fill="#dc2626" />
-        </BarChart>
+          <YAxis tick={{ fontSize: 11 }} tickFormatter={moneyTick} />
+          <Tooltip formatter={moneyTooltip} />
+          <Legend />
+          <Bar dataKey="Earned" fill="#16a34a" />
+          <Bar dataKey="Living" fill="#dc2626" />
+          {showNonOperating && (
+            <Line type="monotone" dataKey="Non-op net" stroke="#9333ea" strokeWidth={2} dot={{ r: 2 }} />
+          )}
+        </ComposedChart>
       </ResponsiveContainer>
     </div>
   );
@@ -46,9 +55,10 @@ export function MonthlyChart({ data }: { data: MonthlyPoint[] }) {
 export function TrendLine({ data }: { data: MonthlyPoint[] }) {
   const chartData = data.map((d) => ({
     month: d.month,
-    Spend: d.spendNetCents / 100,
-    Income: d.incomeCents / 100,
-    Net: d.netCents / 100,
+    Earned: d.earnedCents / 100,
+    Living: d.livingCents / 100,
+    "Non-op net": d.nonOperatingNetCents / 100,
+    Surplus: d.netCents / 100,
   }));
   if (chartData.length === 0) return <p className="text-sm text-neutral-500">No data for this selection.</p>;
   return (
@@ -57,11 +67,13 @@ export function TrendLine({ data }: { data: MonthlyPoint[] }) {
         <LineChart data={chartData}>
           <CartesianGrid strokeDasharray="3 3" />
           <XAxis dataKey="month" tick={{ fontSize: 11 }} interval="preserveStartEnd" />
-          <YAxis tick={{ fontSize: 11 }} tickFormatter={(v: number) => `$${Math.round(v / 1000)}k`} />
-          <Tooltip formatter={(value) => formatMoney(Math.round(Number(value) * 100))} />
-          <Line type="monotone" dataKey="Spend" stroke="#dc2626" dot={false} />
-          <Line type="monotone" dataKey="Income" stroke="#16a34a" dot={false} />
-          <Line type="monotone" dataKey="Net" stroke="#2563eb" dot={false} />
+          <YAxis tick={{ fontSize: 11 }} tickFormatter={moneyTick} />
+          <Tooltip formatter={moneyTooltip} />
+          <Legend />
+          <Line type="monotone" dataKey="Living" stroke="#dc2626" dot={false} />
+          <Line type="monotone" dataKey="Earned" stroke="#16a34a" dot={false} />
+          <Line type="monotone" dataKey="Non-op net" stroke="#9333ea" dot={false} />
+          <Line type="monotone" dataKey="Surplus" stroke="#2563eb" dot={false} />
         </LineChart>
       </ResponsiveContainer>
     </div>
@@ -70,9 +82,9 @@ export function TrendLine({ data }: { data: MonthlyPoint[] }) {
 
 export function CategoryPie({ data }: { data: CategoryTotal[] }) {
   const slices = data
-    .filter((d) => d.spendCents > 0)
+    .filter((d) => d.netCents > 0)
     .slice(0, 12)
-    .map((d) => ({ name: d.categoryName, value: d.spendCents / 100 }));
+    .map((d) => ({ name: d.categoryName, value: d.netCents / 100 }));
   if (slices.length === 0) return <p className="text-sm text-neutral-500">No spend in this period.</p>;
   return (
     <div className="h-80 w-full">

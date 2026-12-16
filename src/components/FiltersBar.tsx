@@ -92,7 +92,7 @@ export default function FiltersBar() {
         </label>
         <label className="flex items-center gap-2 pb-2">
           <input type="checkbox" name="operating" value="1" defaultChecked={values.operating} key={`operating-${values.operating ? "1" : "0"}`} />
-          <span className="text-xs">Operating cashflow only</span>
+          <span className="text-xs">Operating only (earned + living)</span>
         </label>
         <button
           type="submit"

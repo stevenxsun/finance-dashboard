@@ -60,13 +60,15 @@ export default async function AccountsPage({
           ))}
         </div>
         <section className="rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
-          <h2 className="mb-2 font-semibold">Year-over-year (income / spend net / net)</h2>
+          <h2 className="mb-2 font-semibold">Year-over-year (earned / living / non-op net / net)</h2>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-left text-neutral-500">
-                  <th className="py-1">Year</th><th>Offset income</th><th>Offset spend</th><th>Offset net</th>
-                  <th>Card income</th><th>Card spend</th><th>Card net</th><th>Combined net</th>
+                  <th className="py-1">Year</th>
+                  <th>Offset earned</th><th>Offset living</th><th>Offset non-op</th><th>Offset net</th>
+                  <th>Card earned</th><th>Card living</th><th>Card non-op</th><th>Card net</th>
+                  <th>Combined net</th>
                 </tr>
               </thead>
               <tbody>
@@ -77,11 +79,13 @@ export default async function AccountsPage({
                   return (
                     <tr key={year} className="border-t border-neutral-100 dark:border-neutral-800">
                       <td className="py-1.5 font-medium">{year}</td>
-                      <td>{formatMoney(off?.incomeCents ?? 0)}</td>
-                      <td>{formatMoney(off?.spendNetCents ?? 0)}</td>
+                      <td>{formatMoney(off?.earnedCents ?? 0)}</td>
+                      <td>{formatMoney(off?.livingCents ?? 0)}</td>
+                      <td>{formatMoney(off?.nonOperatingNetCents ?? 0)}</td>
                       <td>{formatMoney(off?.netCents ?? 0)}</td>
-                      <td>{formatMoney(cc?.incomeCents ?? 0)}</td>
-                      <td>{formatMoney(cc?.spendNetCents ?? 0)}</td>
+                      <td>{formatMoney(cc?.earnedCents ?? 0)}</td>
+                      <td>{formatMoney(cc?.livingCents ?? 0)}</td>
+                      <td>{formatMoney(cc?.nonOperatingNetCents ?? 0)}</td>
                       <td>{formatMoney(cc?.netCents ?? 0)}</td>
                       <td className="font-semibold">{formatMoney(combined)}</td>
                     </tr>
@@ -90,6 +94,7 @@ export default async function AccountsPage({
               </tbody>
             </table>
           </div>
+          <p className="mt-2 text-xs text-neutral-500">Net = earned − living + non-operating net. Internal card repayments are excluded.</p>
         </section>
         <section className="rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
           <h2 className="mb-2 font-semibold">Period balances &amp; ledger</h2>

@@ -15,6 +15,13 @@
       "when": 1797382681948,
       "tag": "0001_friendly_george_stacy",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797419431826,
+      "tag": "0002_category_flow_type",
+      "breakpoints": true
     }
   ]
 }

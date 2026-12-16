@@ -1,5 +1,6 @@
 import { type NextRequest } from "next/server";
 import { apiError } from "@/lib/api-helpers";
+import { parseFlowTypeParam } from "@/lib/flow-types";
 import { listTransactions } from "@/lib/queries";
 
 function csvCell(value: string | number | boolean): string {
@@ -15,6 +16,7 @@ export async function GET(request: NextRequest) {
       to: p.get("to") ?? undefined,
       accountSlug: p.get("account") ?? undefined,
       operatingOnly: p.get("operating") === "1",
+      flowType: parseFlowTypeParam(p.get("flow") ?? undefined),
       search: p.get("q") ?? undefined,
       categoryId: p.get("category") ?? undefined,
       merchant: p.get("merchant") ?? undefined,
@@ -23,7 +25,7 @@ export async function GET(request: NextRequest) {
       page: 1,
       pageSize: 10000,
     });
-    const header = "date,account,description,merchant,category,original_category,type,amount,balance,edited";
+    const header = "date,account,description,merchant,category,flow_type,original_category,type,amount,balance,edited";
     const lines = rows.map((r) =>
       [
         r.date,
@@ -31,6 +33,7 @@ export async function GET(request: NextRequest) {
         r.description,
         r.merchant,
         r.categoryName,
+        r.flowType,
         r.originalCategoryName,
         r.isDebit ? "debit" : "credit",
         (r.amountCents / 100).toFixed(2),

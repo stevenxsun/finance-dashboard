@@ -2,13 +2,17 @@ import { cache } from "react";
 import { and, asc, count, desc, eq, gte, ilike, lte, sql } from "drizzle-orm";
 import { getDb } from "./db/client";
 import { accounts, categories, merchantRules, transactions } from "./db/schema";
-import { INTERNAL_CATEGORY, OPERATING_EXCLUDED_CATEGORIES, REFUNDS_CATEGORY } from "./holistic";
+import { INTERNAL_CATEGORY } from "./holistic";
+import { categoryNetCents, summarizeFlows, type FlowSummary, type FlowType } from "./flow-types";
 
 export interface Filters {
   from?: string;
   to?: string;
   accountSlug?: string; // 'all' | 'offset' | 'credit-card'
+  /** Restrict to earned_income + living_expense flow types. */
   operatingOnly?: boolean;
+  /** Restrict to a single flow type (page-specific filter). */
+  flowType?: FlowType;
 }
 
 function conditions(f: Filters) {
@@ -16,66 +20,82 @@ function conditions(f: Filters) {
   if (f.from) conds.push(gte(transactions.date, f.from));
   if (f.to) conds.push(lte(transactions.date, f.to));
   if (f.accountSlug && f.accountSlug !== "all") conds.push(eq(accounts.slug, f.accountSlug));
-  if (f.operatingOnly) {
-    conds.push(
-      sql`${categories.name} NOT IN (${sql.join(
-        OPERATING_EXCLUDED_CATEGORIES.map((c) => sql`${c}`),
-        sql`, `,
-      )})`,
-    );
+  if (f.flowType) {
+    conds.push(eq(categories.flowType, f.flowType));
+  } else if (f.operatingOnly) {
+    conds.push(sql`${categories.flowType} IN ('earned_income', 'living_expense')`);
   }
   return conds.length ? and(...conds) : undefined;
 }
 
-export interface Kpis {
-  incomeCents: number;
-  spendGrossCents: number;
-  refundsCents: number;
-  spendNetCents: number;
-  netCents: number;
-  ccSpendNetCents: number;
-  excludedRepaymentsCents: number;
-  transactionCount: number;
-}
-
-export async function getKpis(f: Filters): Promise<Kpis> {
+/**
+ * Earned / living / non-operating / internal totals for the period.
+ * The operating toggle is ignored here so the Overview can show the
+ * non-operating block (dimmed) instead of silently dropping it; the
+ * earned and living figures are identical either way.
+ */
+export async function getFlowSummary(f: Filters): Promise<FlowSummary> {
   const db = getDb();
   const rows = await db
     .select({
-      income: sql<number>`COALESCE(SUM(CASE WHEN NOT ${transactions.isDebit} AND NOT ${transactions.isInternal} AND ${categories.name} <> ${REFUNDS_CATEGORY} THEN ${transactions.amountCents} ELSE 0 END),0)::bigint`,
-      spendGross: sql<number>`COALESCE(SUM(CASE WHEN ${transactions.isDebit} AND NOT ${transactions.isInternal} THEN ${transactions.amountCents} ELSE 0 END),0)::bigint`,
-      refunds: sql<number>`COALESCE(SUM(CASE WHEN NOT ${transactions.isDebit} AND ${categories.name} = ${REFUNDS_CATEGORY} THEN ${transactions.amountCents} ELSE 0 END),0)::bigint`,
-      ccSpendGross: sql<number>`COALESCE(SUM(CASE WHEN ${transactions.isDebit} AND NOT ${transactions.isInternal} AND ${accounts.slug} = 'credit-card' THEN ${transactions.amountCents} ELSE 0 END),0)::bigint`,
-      ccRefunds: sql<number>`COALESCE(SUM(CASE WHEN NOT ${transactions.isDebit} AND ${categories.name} = ${REFUNDS_CATEGORY} AND ${accounts.slug} = 'credit-card' THEN ${transactions.amountCents} ELSE 0 END),0)::bigint`,
-      repayments: sql<number>`COALESCE(SUM(CASE WHEN ${transactions.isInternal} THEN ${transactions.amountCents} ELSE 0 END),0)::bigint`,
+      flowType: categories.flowType,
+      credits: sql<number>`COALESCE(SUM(CASE WHEN NOT ${transactions.isDebit} THEN ${transactions.amountCents} ELSE 0 END),0)::bigint`,
+      debits: sql<number>`COALESCE(SUM(CASE WHEN ${transactions.isDebit} THEN ${transactions.amountCents} ELSE 0 END),0)::bigint`,
       n: count(),
     })
     .from(transactions)
     .innerJoin(categories, eq(transactions.categoryId, categories.id))
     .innerJoin(accounts, eq(transactions.accountId, accounts.id))
-    .where(conditions(f));
-  const r = rows[0];
-  const income = Number(r.income);
-  const spendGross = Number(r.spendGross);
-  const refunds = Number(r.refunds);
-  const spendNet = spendGross - refunds;
-  return {
-    incomeCents: income,
-    spendGrossCents: spendGross,
-    refundsCents: refunds,
-    spendNetCents: spendNet,
-    netCents: income - spendNet,
-    ccSpendNetCents: Number(r.ccSpendGross) - Number(r.ccRefunds),
-    excludedRepaymentsCents: Number(r.repayments),
-    transactionCount: r.n,
-  };
+    .where(conditions({ ...f, operatingOnly: false, flowType: undefined }))
+    .groupBy(categories.flowType);
+  // Reuse the pure aggregator so SQL and unit-tested semantics cannot drift:
+  // expand each flow's credit/debit sums back into synthetic rows.
+  const expanded = rows.flatMap((r) => [
+    ...(Number(r.credits) > 0 ? [{ flowType: r.flowType, isDebit: false, amountCents: Number(r.credits) }] : []),
+    ...(Number(r.debits) > 0 ? [{ flowType: r.flowType, isDebit: true, amountCents: Number(r.debits) }] : []),
+  ]);
+  const summary = summarizeFlows(expanded);
+  summary.transactionCount = rows.reduce((sum, r) => sum + r.n, 0);
+  summary.earned.count = rows.find((r) => r.flowType === "earned_income")?.n ?? 0;
+  summary.living.count = rows.find((r) => r.flowType === "living_expense")?.n ?? 0;
+  summary.nonOperating.count = rows.find((r) => r.flowType === "non_operating")?.n ?? 0;
+  summary.internal.count = rows.find((r) => r.flowType === "internal")?.n ?? 0;
+  return summary;
 }
 
 export interface MonthlyPoint {
   month: string;
+  earnedCents: number;
+  livingCents: number;
+  nonOperatingNetCents: number;
+  /** Legacy aliases: earned / living / operating surplus. */
   incomeCents: number;
   spendNetCents: number;
   netCents: number;
+}
+
+const flowSums = {
+  earnedCredits: sql<number>`COALESCE(SUM(CASE WHEN ${categories.flowType} = 'earned_income' AND NOT ${transactions.isDebit} THEN ${transactions.amountCents} ELSE 0 END),0)::bigint`,
+  earnedDebits: sql<number>`COALESCE(SUM(CASE WHEN ${categories.flowType} = 'earned_income' AND ${transactions.isDebit} THEN ${transactions.amountCents} ELSE 0 END),0)::bigint`,
+  livingCredits: sql<number>`COALESCE(SUM(CASE WHEN ${categories.flowType} = 'living_expense' AND NOT ${transactions.isDebit} THEN ${transactions.amountCents} ELSE 0 END),0)::bigint`,
+  livingDebits: sql<number>`COALESCE(SUM(CASE WHEN ${categories.flowType} = 'living_expense' AND ${transactions.isDebit} THEN ${transactions.amountCents} ELSE 0 END),0)::bigint`,
+  nonOpCredits: sql<number>`COALESCE(SUM(CASE WHEN ${categories.flowType} = 'non_operating' AND NOT ${transactions.isDebit} THEN ${transactions.amountCents} ELSE 0 END),0)::bigint`,
+  nonOpDebits: sql<number>`COALESCE(SUM(CASE WHEN ${categories.flowType} = 'non_operating' AND ${transactions.isDebit} THEN ${transactions.amountCents} ELSE 0 END),0)::bigint`,
+};
+
+function toMonthlyPoint(month: string, r: Record<string, unknown>): MonthlyPoint {
+  const earned = Number(r.earnedCredits) - Number(r.earnedDebits);
+  const living = Number(r.livingDebits) - Number(r.livingCredits);
+  const nonOpNet = Number(r.nonOpCredits) - Number(r.nonOpDebits);
+  return {
+    month,
+    earnedCents: earned,
+    livingCents: living,
+    nonOperatingNetCents: nonOpNet,
+    incomeCents: earned,
+    spendNetCents: living,
+    netCents: earned - living,
+  };
 }
 
 export async function getMonthlySeries(f: Filters): Promise<MonthlyPoint[]> {
@@ -83,29 +103,30 @@ export async function getMonthlySeries(f: Filters): Promise<MonthlyPoint[]> {
   const rows = await db
     .select({
       month: sql<string>`to_char(${transactions.date}, 'YYYY-MM')`,
-      income: sql<number>`COALESCE(SUM(CASE WHEN NOT ${transactions.isDebit} AND NOT ${transactions.isInternal} AND ${categories.name} <> ${REFUNDS_CATEGORY} THEN ${transactions.amountCents} ELSE 0 END),0)::bigint`,
-      spendGross: sql<number>`COALESCE(SUM(CASE WHEN ${transactions.isDebit} AND NOT ${transactions.isInternal} THEN ${transactions.amountCents} ELSE 0 END),0)::bigint`,
-      refunds: sql<number>`COALESCE(SUM(CASE WHEN NOT ${transactions.isDebit} AND ${categories.name} = ${REFUNDS_CATEGORY} THEN ${transactions.amountCents} ELSE 0 END),0)::bigint`,
+      ...flowSums,
     })
     .from(transactions)
     .innerJoin(categories, eq(transactions.categoryId, categories.id))
     .innerJoin(accounts, eq(transactions.accountId, accounts.id))
-    .where(conditions(f))
+    // Operating toggle only hides the non-operating series in the UI; the
+    // earned/living bars are unaffected, so aggregate the full picture.
+    .where(conditions({ ...f, operatingOnly: false, flowType: undefined }))
     .groupBy(sql`to_char(${transactions.date}, 'YYYY-MM')`)
     .orderBy(sql`to_char(${transactions.date}, 'YYYY-MM')`);
-  return rows.map((r) => {
-    const spendNet = Number(r.spendGross) - Number(r.refunds);
-    const income = Number(r.income);
-    return { month: r.month, incomeCents: income, spendNetCents: spendNet, netCents: income - spendNet };
-  });
+  return rows.map((r) => toMonthlyPoint(r.month, r));
 }
 
 export interface CategoryTotal {
   categoryId: string;
   categoryName: string;
+  flowType: FlowType;
+  creditsCents: number;
+  debitsCents: number;
+  /** Net in the flow's natural direction (living: debits − credits). */
+  netCents: number;
+  /** Legacy aliases. */
   spendCents: number;
   incomeCents: number;
-  refundCents: number;
   count: number;
 }
 
@@ -115,25 +136,36 @@ export async function getCategoryTotals(f: Filters): Promise<CategoryTotal[]> {
     .select({
       categoryId: categories.id,
       categoryName: categories.name,
-      spend: sql<number>`COALESCE(SUM(CASE WHEN ${transactions.isDebit} AND NOT ${transactions.isInternal} THEN ${transactions.amountCents} ELSE 0 END),0)::bigint`,
-      income: sql<number>`COALESCE(SUM(CASE WHEN NOT ${transactions.isDebit} AND NOT ${transactions.isInternal} AND ${categories.name} <> ${REFUNDS_CATEGORY} THEN ${transactions.amountCents} ELSE 0 END),0)::bigint`,
-      refunds: sql<number>`COALESCE(SUM(CASE WHEN NOT ${transactions.isDebit} AND ${categories.name} = ${REFUNDS_CATEGORY} THEN ${transactions.amountCents} ELSE 0 END),0)::bigint`,
+      flowType: categories.flowType,
+      credits: sql<number>`COALESCE(SUM(CASE WHEN NOT ${transactions.isDebit} THEN ${transactions.amountCents} ELSE 0 END),0)::bigint`,
+      debits: sql<number>`COALESCE(SUM(CASE WHEN ${transactions.isDebit} THEN ${transactions.amountCents} ELSE 0 END),0)::bigint`,
       n: count(),
     })
     .from(transactions)
     .innerJoin(categories, eq(transactions.categoryId, categories.id))
     .innerJoin(accounts, eq(transactions.accountId, accounts.id))
     .where(conditions(f))
-    .groupBy(categories.id, categories.name)
-    .orderBy(desc(sql`COALESCE(SUM(CASE WHEN ${transactions.isDebit} AND NOT ${transactions.isInternal} THEN ${transactions.amountCents} ELSE 0 END),0)`));
-  return rows.map((r) => ({
-    categoryId: r.categoryId,
-    categoryName: r.categoryName,
-    spendCents: Number(r.spend),
-    incomeCents: Number(r.income),
-    refundCents: Number(r.refunds),
-    count: r.n,
-  }));
+    .groupBy(categories.id, categories.name, categories.flowType)
+    .orderBy(
+      desc(
+        sql`ABS(COALESCE(SUM(CASE WHEN ${transactions.isDebit} THEN -${transactions.amountCents} ELSE ${transactions.amountCents} END),0))`,
+      ),
+    );
+  return rows.map((r) => {
+    const credits = Number(r.credits);
+    const debits = Number(r.debits);
+    return {
+      categoryId: r.categoryId,
+      categoryName: r.categoryName,
+      flowType: r.flowType,
+      creditsCents: credits,
+      debitsCents: debits,
+      netCents: categoryNetCents(r.flowType, credits, debits),
+      spendCents: debits,
+      incomeCents: credits,
+      count: r.n,
+    };
+  });
 }
 
 export async function getCategoryMonthly(f: Filters, categoryId: string): Promise<MonthlyPoint[]> {
@@ -142,9 +174,7 @@ export async function getCategoryMonthly(f: Filters, categoryId: string): Promis
   const rows = await db
     .select({
       month: sql<string>`to_char(${transactions.date}, 'YYYY-MM')`,
-      income: sql<number>`COALESCE(SUM(CASE WHEN NOT ${transactions.isDebit} AND NOT ${transactions.isInternal} AND ${categories.name} <> ${REFUNDS_CATEGORY} THEN ${transactions.amountCents} ELSE 0 END),0)::bigint`,
-      spendGross: sql<number>`COALESCE(SUM(CASE WHEN ${transactions.isDebit} AND NOT ${transactions.isInternal} THEN ${transactions.amountCents} ELSE 0 END),0)::bigint`,
-      refunds: sql<number>`COALESCE(SUM(CASE WHEN NOT ${transactions.isDebit} AND ${categories.name} = ${REFUNDS_CATEGORY} THEN ${transactions.amountCents} ELSE 0 END),0)::bigint`,
+      ...flowSums,
     })
     .from(transactions)
     .innerJoin(categories, eq(transactions.categoryId, categories.id))
@@ -152,11 +182,7 @@ export async function getCategoryMonthly(f: Filters, categoryId: string): Promis
     .where(conds ? and(conds, eq(transactions.categoryId, categoryId)) : eq(transactions.categoryId, categoryId))
     .groupBy(sql`to_char(${transactions.date}, 'YYYY-MM')`)
     .orderBy(sql`to_char(${transactions.date}, 'YYYY-MM')`);
-  return rows.map((r) => {
-    const spendNet = Number(r.spendGross) - Number(r.refunds);
-    const income = Number(r.income);
-    return { month: r.month, incomeCents: income, spendNetCents: spendNet, netCents: income - spendNet };
-  });
+  return rows.map((r) => toMonthlyPoint(r.month, r));
 }
 
 export interface MerchantTotal {
@@ -171,8 +197,8 @@ export async function getMerchantLeaderboard(f: Filters, limit = 25): Promise<Me
   const rows = await db
     .select({
       merchant: transactions.merchant,
-      spend: sql<number>`COALESCE(SUM(CASE WHEN ${transactions.isDebit} AND NOT ${transactions.isInternal} THEN ${transactions.amountCents} ELSE 0 END),0)::bigint`,
-      income: sql<number>`COALESCE(SUM(CASE WHEN NOT ${transactions.isDebit} AND NOT ${transactions.isInternal} AND ${categories.name} <> ${REFUNDS_CATEGORY} THEN ${transactions.amountCents} ELSE 0 END),0)::bigint`,
+      spend: sql<number>`COALESCE(SUM(CASE WHEN ${transactions.isDebit} AND ${categories.flowType} <> 'internal' THEN ${transactions.amountCents} ELSE 0 END),0)::bigint`,
+      income: sql<number>`COALESCE(SUM(CASE WHEN NOT ${transactions.isDebit} AND ${categories.flowType} <> 'internal' THEN ${transactions.amountCents} ELSE 0 END),0)::bigint`,
       n: count(),
     })
     .from(transactions)
@@ -180,7 +206,7 @@ export async function getMerchantLeaderboard(f: Filters, limit = 25): Promise<Me
     .innerJoin(accounts, eq(transactions.accountId, accounts.id))
     .where(conditions(f))
     .groupBy(transactions.merchant)
-    .orderBy(desc(sql`COALESCE(SUM(CASE WHEN ${transactions.isDebit} AND NOT ${transactions.isInternal} THEN ${transactions.amountCents} ELSE 0 END),0)`))
+    .orderBy(desc(sql`COALESCE(SUM(CASE WHEN ${transactions.isDebit} AND ${categories.flowType} <> 'internal' THEN ${transactions.amountCents} ELSE 0 END),0)`))
     .limit(limit);
   return rows.map((r) => ({
     merchant: r.merchant,
@@ -228,8 +254,10 @@ export async function getLatestBalances() {
 export interface YearMatrixRow {
   year: string;
   accountSlug: string;
-  incomeCents: number;
-  spendNetCents: number;
+  earnedCents: number;
+  livingCents: number;
+  nonOperatingNetCents: number;
+  /** earned − living + non-operating net (excludes internal) */
   netCents: number;
   count: number;
 }
@@ -240,9 +268,7 @@ export async function getYearMatrix(): Promise<YearMatrixRow[]> {
     .select({
       year: sql<string>`to_char(${transactions.date}, 'YYYY')`,
       accountSlug: accounts.slug,
-      income: sql<number>`COALESCE(SUM(CASE WHEN NOT ${transactions.isDebit} AND NOT ${transactions.isInternal} AND ${categories.name} <> ${REFUNDS_CATEGORY} THEN ${transactions.amountCents} ELSE 0 END),0)::bigint`,
-      spendGross: sql<number>`COALESCE(SUM(CASE WHEN ${transactions.isDebit} AND NOT ${transactions.isInternal} THEN ${transactions.amountCents} ELSE 0 END),0)::bigint`,
-      refunds: sql<number>`COALESCE(SUM(CASE WHEN NOT ${transactions.isDebit} AND ${categories.name} = ${REFUNDS_CATEGORY} THEN ${transactions.amountCents} ELSE 0 END),0)::bigint`,
+      ...flowSums,
       n: count(),
     })
     .from(transactions)
@@ -251,14 +277,14 @@ export async function getYearMatrix(): Promise<YearMatrixRow[]> {
     .groupBy(sql`to_char(${transactions.date}, 'YYYY')`, accounts.slug)
     .orderBy(sql`to_char(${transactions.date}, 'YYYY')`, accounts.slug);
   return rows.map((r) => {
-    const spendNet = Number(r.spendGross) - Number(r.refunds);
-    const income = Number(r.income);
+    const p = toMonthlyPoint(r.year, r);
     return {
       year: r.year,
       accountSlug: r.accountSlug,
-      incomeCents: income,
-      spendNetCents: spendNet,
-      netCents: income - spendNet,
+      earnedCents: p.earnedCents,
+      livingCents: p.livingCents,
+      nonOperatingNetCents: p.nonOperatingNetCents,
+      netCents: p.earnedCents - p.livingCents + p.nonOperatingNetCents,
       count: r.n,
     };
   });
@@ -367,6 +393,7 @@ export async function listTransactions(f: TransactionFilters) {
         balanceCents: transactions.balanceCents,
         categoryId: transactions.categoryId,
         categoryName: categories.name,
+        flowType: categories.flowType,
         originalCategoryId: transactions.originalCategoryId,
         hasSingleOverride: transactions.hasSingleOverride,
         isInternal: transactions.isInternal,

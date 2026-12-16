@@ -3,6 +3,7 @@ import DbError from "@/components/DbError";
 import { TrendLine } from "@/components/Charts";
 import { DatabaseNotConfiguredError } from "@/lib/db/client";
 import { parseFilters } from "@/lib/filter-params";
+import { FLOW_TYPES, FLOW_TYPE_LABELS, FLOW_TYPE_SHORT_LABELS, parseFlowTypeParam } from "@/lib/flow-types";
 import { formatMoney } from "@/lib/format";
 import { getCategoryMonthly, getCategoryTotals, getMerchantLeaderboard, listCategories } from "@/lib/queries";
 
@@ -14,7 +15,7 @@ export default async function TrendsPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const params = await searchParams;
-  const filters = parseFilters(params);
+  const filters = { ...parseFilters(params), flowType: parseFlowTypeParam(params.flow) };
   const categoryParam = Array.isArray(params.category) ? params.category[0] : params.category;
   try {
     // When the URL names a category, its monthly series can load alongside
@@ -32,7 +33,14 @@ export default async function TrendsPage({
       getCategoryTotals(filters),
       getMerchantLeaderboard(filters),
     ]);
-    const selected = categories.find((c) => c.id === categoryParam) ?? categories[0];
+    const pickerCategories = filters.flowType
+      ? categories.filter((c) => c.flowType === filters.flowType)
+      : categories;
+    const selected =
+      pickerCategories.find((c) => c.id === categoryParam) ??
+      categories.find((c) => c.id === categoryParam) ??
+      pickerCategories[0] ??
+      categories[0];
     let series: Awaited<ReturnType<typeof getCategoryMonthly>> = [];
     if (selected) {
       if (seriesPromise && selected.id === categoryParam) {
@@ -48,6 +56,7 @@ export default async function TrendsPage({
     if (filters.to) qs.set("to", filters.to);
     if (filters.account !== "all") qs.set("account", filters.account);
     if (filters.operating) qs.set("operating", "1");
+    if (filters.flowType) qs.set("flow", filters.flowType);
     const txQs = (extra: Record<string, string>) => {
       const s = new URLSearchParams(qs);
       for (const [k, v] of Object.entries(extra)) s.set(k, v);
@@ -64,8 +73,14 @@ export default async function TrendsPage({
               {filters.to && <input type="hidden" name="to" value={filters.to} />}
               <input type="hidden" name="account" value={filters.account} />
               {filters.operating && <input type="hidden" name="operating" value="1" />}
+              <select name="flow" defaultValue={filters.flowType ?? ""} className="rounded-md border border-neutral-300 px-2 py-1.5 text-sm dark:border-neutral-700 dark:bg-neutral-900">
+                <option value="">All flows</option>
+                {FLOW_TYPES.map((ft) => (
+                  <option key={ft} value={ft}>{FLOW_TYPE_LABELS[ft]}</option>
+                ))}
+              </select>
               <select name="category" defaultValue={selected?.id} className="rounded-md border border-neutral-300 px-2 py-1.5 text-sm dark:border-neutral-700 dark:bg-neutral-900">
-                {categories.map((c) => (
+                {pickerCategories.map((c) => (
                   <option key={c.id} value={c.id}>{c.name}</option>
                 ))}
               </select>
@@ -78,13 +93,15 @@ export default async function TrendsPage({
           <section className="rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
             <h2 className="mb-2 font-semibold">Category totals</h2>
             <table className="w-full text-sm">
-              <thead><tr className="text-left text-neutral-500"><th className="py-1">Category</th><th>Spend</th><th>Income</th><th>Count</th></tr></thead>
+              <thead><tr className="text-left text-neutral-500"><th className="py-1">Category</th><th>Flow</th><th>In</th><th>Out</th><th>Net</th><th>Count</th></tr></thead>
               <tbody>
                 {totals.map((t) => (
                   <tr key={t.categoryId} className="border-t border-neutral-100 dark:border-neutral-800">
                     <td className="py-1.5"><Link className="underline" href={txQs({ category: t.categoryId })}>{t.categoryName}</Link></td>
-                    <td>{formatMoney(t.spendCents)}</td>
-                    <td>{formatMoney(t.incomeCents)}</td>
+                    <td><span className="rounded-full border border-neutral-300 px-1.5 py-0.5 text-[10px] dark:border-neutral-700">{FLOW_TYPE_SHORT_LABELS[t.flowType]}</span></td>
+                    <td>{formatMoney(t.creditsCents)}</td>
+                    <td>{formatMoney(t.debitsCents)}</td>
+                    <td>{formatMoney(t.netCents)}</td>
                     <td>{t.count}</td>
                   </tr>
                 ))}

@@ -2,29 +2,40 @@ import { randomUUID } from "node:crypto";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { getDb } from "./db/client";
 import { categories, categoryEdits, merchantRules, transactions } from "./db/schema";
-import { INTERNAL_CATEGORY } from "./holistic";
+import { defaultFlowTypeForCategoryName, type FlowType } from "./flow-types";
 import { merchantKey } from "./merchant";
 
-export async function getOrCreateCategory(name: string): Promise<{ id: string; name: string }> {
+export interface CategoryRef {
+  id: string;
+  name: string;
+  flowType: FlowType;
+}
+
+/**
+ * Fetch or create a category. New categories get the flow type chosen by
+ * the caller, or the name-based default (see flow-types.ts) — unknowns land
+ * in living_expense so they surface in living totals until reclassified.
+ */
+export async function getOrCreateCategory(name: string, flowType?: FlowType): Promise<CategoryRef> {
   const db = getDb();
   const trimmed = name.trim();
   if (!trimmed) throw new Error("Category name is required");
   const existing = await db.select().from(categories).where(eq(categories.name, trimmed)).limit(1);
-  if (existing[0]) return { id: existing[0].id, name: existing[0].name };
+  if (existing[0]) return { id: existing[0].id, name: existing[0].name, flowType: existing[0].flowType };
   const inserted = await db
     .insert(categories)
-    .values({ name: trimmed, isCustom: true })
+    .values({ name: trimmed, isCustom: true, flowType: flowType ?? defaultFlowTypeForCategoryName(trimmed) })
     .onConflictDoNothing({ target: categories.name })
-    .returning({ id: categories.id, name: categories.name });
+    .returning({ id: categories.id, name: categories.name, flowType: categories.flowType });
   if (inserted[0]) return inserted[0];
   const again = await db.select().from(categories).where(eq(categories.name, trimmed)).limit(1);
-  return { id: again[0].id, name: again[0].name };
+  return { id: again[0].id, name: again[0].name, flowType: again[0].flowType };
 }
 
 async function applyToTransactions(
   txIds: string[],
   newCategoryId: string,
-  newCategoryName: string,
+  newCategoryFlowType: FlowType,
   scope: "single" | "merchant" | "revert" | "import",
   groupId: string,
   setSingleOverride: boolean | null,
@@ -41,7 +52,9 @@ async function applyToTransactions(
       .update(transactions)
       .set({
         categoryId: newCategoryId,
-        isInternal: newCategoryName === INTERNAL_CATEGORY,
+        // Kept in sync with the category's flow type for export/back-compat;
+        // calculations read categories.flow_type directly.
+        isInternal: newCategoryFlowType === "internal",
         ...(setSingleOverride === null ? {} : { hasSingleOverride: setSingleOverride }),
         updatedAt: new Date(),
       })
@@ -77,7 +90,7 @@ export async function applyCategoryEdit(params: {
   const groupId = randomUUID();
 
   if (params.scope === "single") {
-    const changed = await applyToTransactions([tx.id], category.id, category.name, "single", groupId, true);
+    const changed = await applyToTransactions([tx.id], category.id, category.flowType, "single", groupId, true);
     return { changed, groupId, categoryName: category.name };
   }
 
@@ -100,7 +113,7 @@ export async function applyCategoryEdit(params: {
       set: { categoryId: category.id, source: "manual" },
     });
 
-  const changed = await applyToTransactions(targetIds, category.id, category.name, "merchant", groupId, false);
+  const changed = await applyToTransactions(targetIds, category.id, category.flowType, "merchant", groupId, false);
   return { changed, groupId, categoryName: category.name };
 }
 
@@ -114,7 +127,7 @@ export async function revertTransaction(transactionId: string): Promise<EditResu
   const changed = await applyToTransactions(
     [tx.id],
     tx.originalCategoryId,
-    catRows[0]?.name ?? "",
+    catRows[0]?.flowType ?? "living_expense",
     "revert",
     groupId,
     false,
@@ -144,7 +157,7 @@ export async function undoLastEdit(): Promise<{ changed: number; groupId: string
       .update(transactions)
       .set({
         categoryId: edit.prevCategoryId,
-        isInternal: prevCat[0]?.name === INTERNAL_CATEGORY,
+        isInternal: prevCat[0]?.flowType === "internal",
         hasSingleOverride: edit.prevCategoryId !== tx.originalCategoryId && edit.scope === "single" ? tx.hasSingleOverride : edit.prevCategoryId !== tx.originalCategoryId ? tx.hasSingleOverride : false,
         updatedAt: new Date(),
       })
@@ -191,7 +204,7 @@ export async function resetAllEdits(): Promise<{ reset: number }> {
     .select({ id: transactions.id, categoryId: transactions.categoryId, originalCategoryId: transactions.originalCategoryId })
     .from(transactions);
   const catRows = await db.select().from(categories);
-  const nameById = new Map(catRows.map((c) => [c.id, c.name]));
+  const flowById = new Map(catRows.map((c) => [c.id, c.flowType]));
   let reset = 0;
   for (const tx of all) {
     if (tx.categoryId !== tx.originalCategoryId) {
@@ -199,7 +212,7 @@ export async function resetAllEdits(): Promise<{ reset: number }> {
         .update(transactions)
         .set({
           categoryId: tx.originalCategoryId,
-          isInternal: nameById.get(tx.originalCategoryId) === INTERNAL_CATEGORY,
+          isInternal: flowById.get(tx.originalCategoryId) === "internal",
           hasSingleOverride: false,
           updatedAt: new Date(),
         })

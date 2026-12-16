@@ -2,7 +2,12 @@ export const INTERNAL_CATEGORY = "Card Repayment (Internal)";
 export const REFUNDS_CATEGORY = "Refunds & Credits";
 export const UNCATEGORISED = "Uncategorised";
 
-/** Categories excluded in "Operating cashflow" mode. */
+/**
+ * Legacy constants. Aggregation now runs on categories.flow_type (see
+ * flow-types.ts); these names remain for the seed/migration mapping, the
+ * rename guard on system categories, and the legacy equivalence test.
+ * Categories excluded in the old "Operating cashflow" mode:
+ */
 export const OPERATING_EXCLUDED_CATEGORIES = [
   "International Inflows",
   "Internal & Loan Drawdowns",

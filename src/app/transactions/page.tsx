@@ -4,6 +4,7 @@ import CategoryEditor from "@/components/CategoryEditor";
 import UndoButton from "@/components/UndoButton";
 import { DatabaseNotConfiguredError } from "@/lib/db/client";
 import { parseFilters } from "@/lib/filter-params";
+import { FLOW_TYPES, FLOW_TYPE_LABELS, FLOW_TYPE_SHORT_LABELS, parseFlowTypeParam } from "@/lib/flow-types";
 import { formatSigned } from "@/lib/format";
 import { listCategories, listTransactions } from "@/lib/queries";
 
@@ -26,12 +27,14 @@ export default async function TransactionsPage({
   const categoryId = getParam(params, "category");
   const merchant = getParam(params, "merchant");
   const typeParam = getParam(params, "type");
+  const flowType = parseFlowTypeParam(getParam(params, "flow"));
   const editedOnly = getParam(params, "edited") === "1";
   try {
     const [categories, { rows, total, pageSize }] = await Promise.all([
       listCategories(),
       listTransactions({
         ...filters,
+        flowType,
         search,
         categoryId,
         merchant,
@@ -50,6 +53,7 @@ export default async function TransactionsPage({
     if (categoryId) baseParams.set("category", categoryId);
     if (merchant) baseParams.set("merchant", merchant);
     if (typeParam) baseParams.set("type", typeParam);
+    if (flowType) baseParams.set("flow", flowType);
     if (editedOnly) baseParams.set("edited", "1");
     const pageHref = (p: number) => {
       const s = new URLSearchParams(baseParams);
@@ -90,6 +94,15 @@ export default async function TransactionsPage({
             </select>
           </label>
           <label className="flex flex-col gap-1">
+            <span className="text-xs text-neutral-500">Flow</span>
+            <select name="flow" defaultValue={flowType ?? ""} className="rounded-md border border-neutral-300 px-2 py-1.5 dark:border-neutral-700 dark:bg-neutral-900">
+              <option value="">All flows</option>
+              {FLOW_TYPES.map((ft) => (
+                <option key={ft} value={ft}>{FLOW_TYPE_LABELS[ft]}</option>
+              ))}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1">
             <span className="text-xs text-neutral-500">Type</span>
             <select name="type" defaultValue={typeParam ?? ""} className="rounded-md border border-neutral-300 px-2 py-1.5 dark:border-neutral-700 dark:bg-neutral-900">
               <option value="">Debit + credit</option>
@@ -119,7 +132,12 @@ export default async function TransactionsPage({
                   <td className="whitespace-nowrap px-3 py-2">{r.date}</td>
                   <td className="px-3 py-2">
                     {r.description}
-                    <span className="block text-xs text-neutral-500">{r.merchant}{r.hasSingleOverride ? " · single override" : ""}</span>
+                    <span className="block text-xs text-neutral-500">
+                      {r.merchant}{r.hasSingleOverride ? " · single override" : ""}{" "}
+                      <span className="rounded-full border border-neutral-300 px-1.5 py-0.5 text-[10px] dark:border-neutral-700">
+                        {FLOW_TYPE_SHORT_LABELS[r.flowType]}
+                      </span>
+                    </span>
                   </td>
                   <td className="whitespace-nowrap px-3 py-2">{r.accountName}</td>
                   <td className={`whitespace-nowrap px-3 py-2 text-right ${r.isDebit ? "text-red-600" : "text-green-600"}`}>
