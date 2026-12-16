@@ -117,6 +117,70 @@ export async function applyCategoryEdit(params: {
   return { changed, groupId, categoryName: category.name };
 }
 
+export interface ReviewMerchantEditResult extends EditResult {
+  /** Uncategorised rows left untouched because they carry a single override. */
+  skippedOverride: number;
+  /** Accounts the merchant rule was upserted for. */
+  accounts: number;
+}
+
+/**
+ * Review-queue merchant apply: categorise every Uncategorised transaction
+ * of a merchant (matched by normalised key, across all accounts) in one
+ * edit group, upserting the merchant rule per account so future imports
+ * match. Rows with a single override are respected (skipped), exactly as
+ * merchant-scope edits treat them. Already-categorised rows of the
+ * merchant are not touched — the queue's contract is its N uncategorised
+ * rows. One groupId across accounts means one Undo reverses the lot.
+ */
+export async function applyReviewMerchantEdit(params: {
+  merchantKeyValue: string;
+  categoryName: string;
+}): Promise<ReviewMerchantEditResult> {
+  const db = getDb();
+  const key = merchantKey(params.merchantKeyValue);
+  const uncat = await db.select().from(categories).where(eq(categories.name, "Uncategorised")).limit(1);
+  if (!uncat[0]) throw new Error("Uncategorised category not found");
+  const category = await getOrCreateCategory(params.categoryName);
+  if (category.id === uncat[0].id) throw new Error("Choose a category other than Uncategorised");
+
+  const candidates = await db
+    .select({
+      id: transactions.id,
+      merchant: transactions.merchant,
+      accountId: transactions.accountId,
+      hasSingleOverride: transactions.hasSingleOverride,
+    })
+    .from(transactions)
+    .where(eq(transactions.categoryId, uncat[0].id));
+  const group = candidates.filter((c) => merchantKey(c.merchant) === key);
+  if (group.length === 0) throw new Error("No uncategorised transactions for this merchant");
+  const targets = group.filter((c) => !c.hasSingleOverride);
+  const skippedOverride = group.length - targets.length;
+
+  const accountIds = [...new Set(group.map((c) => c.accountId))];
+  for (const accountId of accountIds) {
+    await db
+      .insert(merchantRules)
+      .values({ accountId, merchantKey: key, categoryId: category.id, source: "manual" })
+      .onConflictDoUpdate({
+        target: [merchantRules.accountId, merchantRules.merchantKey],
+        set: { categoryId: category.id, source: "manual" },
+      });
+  }
+
+  const groupId = randomUUID();
+  const changed = await applyToTransactions(
+    targets.map((c) => c.id),
+    category.id,
+    category.flowType,
+    "merchant",
+    groupId,
+    false,
+  );
+  return { changed, groupId, categoryName: category.name, skippedOverride, accounts: accountIds.length };
+}
+
 export async function revertTransaction(transactionId: string): Promise<EditResult> {
   const db = getDb();
   const txRows = await db.select().from(transactions).where(eq(transactions.id, transactionId)).limit(1);
@@ -171,19 +235,37 @@ export async function undoLastEdit(): Promise<{ changed: number; groupId: string
     });
     changed += 1;
   }
-  // If the undone group was a merchant edit, restore the rule to the previous
-  // category when all edits shared one previous category; otherwise delete it.
+  // If the undone group was a merchant edit, restore each affected
+  // (account, merchant) rule to its previous category when that account's
+  // edits shared one previous category; otherwise delete the rule.
+  // Review-queue merchant edits span accounts under one group, so this
+  // runs per account rather than only for the first edit's account.
   if (group[0]?.scope === "merchant" && changed > 0) {
-    const txRows = await db.select().from(transactions).where(eq(transactions.id, group[0].transactionId)).limit(1);
-    const tx = txRows[0];
-    if (tx) {
-      const prevIds = new Set(group.map((g) => g.prevCategoryId));
+    const txIds = [...new Set(group.map((g) => g.transactionId))];
+    const txRows = await db
+      .select({ id: transactions.id, merchant: transactions.merchant, accountId: transactions.accountId })
+      .from(transactions)
+      .where(inArray(transactions.id, txIds));
+    const txById = new Map(txRows.map((t) => [t.id, t]));
+    const prevByAccountKey = new Map<string, { accountId: string; key: string; prevIds: Set<string> }>();
+    for (const edit of group) {
+      const tx = txById.get(edit.transactionId);
+      if (!tx) continue;
       const key = merchantKey(tx.merchant);
+      const mapKey = `${tx.accountId}|${key}`;
+      let entry = prevByAccountKey.get(mapKey);
+      if (!entry) {
+        entry = { accountId: tx.accountId, key, prevIds: new Set() };
+        prevByAccountKey.set(mapKey, entry);
+      }
+      entry.prevIds.add(edit.prevCategoryId);
+    }
+    for (const { accountId, key, prevIds } of prevByAccountKey.values()) {
       if (prevIds.size === 1) {
         const [prevId] = [...prevIds];
         await db
           .insert(merchantRules)
-          .values({ accountId: tx.accountId, merchantKey: key, categoryId: prevId, source: "manual" })
+          .values({ accountId, merchantKey: key, categoryId: prevId, source: "manual" })
           .onConflictDoUpdate({
             target: [merchantRules.accountId, merchantRules.merchantKey],
             set: { categoryId: prevId, source: "manual" },
@@ -191,7 +273,7 @@ export async function undoLastEdit(): Promise<{ changed: number; groupId: string
       } else {
         await db
           .delete(merchantRules)
-          .where(and(eq(merchantRules.accountId, tx.accountId), eq(merchantRules.merchantKey, key)));
+          .where(and(eq(merchantRules.accountId, accountId), eq(merchantRules.merchantKey, key)));
       }
     }
   }

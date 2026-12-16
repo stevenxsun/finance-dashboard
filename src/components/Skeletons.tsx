@@ -191,6 +191,46 @@ export function SettingsSkeleton() {
   );
 }
 
+export function ReviewSkeleton() {
+  return (
+    <Shell>
+      <div className="flex items-center gap-3">
+        <Block className="h-8 w-56" />
+        <Block className="h-4 w-48" />
+        <Block className="ml-auto h-8 w-28" />
+      </div>
+      <Panel>
+        <Block className="h-4 w-72" />
+        <Block className="mt-3 h-2 w-full" />
+        <div className="mt-3 flex gap-2">
+          <Block className="h-5 w-32 rounded-full" />
+          <Block className="h-5 w-32 rounded-full" />
+          <Block className="h-5 w-32 rounded-full" />
+        </div>
+      </Panel>
+      <div className="grid gap-4 lg:grid-cols-[20rem_1fr]">
+        <Panel>
+          <Block className="mb-3 h-4 w-32" />
+          <TableRows rows={8} cols={2} />
+        </Panel>
+        <Panel>
+          <Block className="h-6 w-64" />
+          <Block className="mt-2 h-3.5 w-48" />
+          <div className="mt-4 grid grid-cols-3 gap-2">
+            <Block className="h-12 w-full" />
+            <Block className="h-12 w-full" />
+            <Block className="h-12 w-full" />
+          </div>
+          <Block className="mt-4 h-9 w-full" />
+          <div className="mt-4">
+            <TableRows rows={6} cols={4} />
+          </div>
+        </Panel>
+      </div>
+    </Shell>
+  );
+}
+
 export function ImportSkeleton() {
   return (
     <Shell>

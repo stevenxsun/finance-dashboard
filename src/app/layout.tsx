@@ -11,6 +11,7 @@ import {
   type AccountOption,
 } from "@/lib/account-options";
 import { listAccounts } from "@/lib/queries";
+import { getUncategorisedCount } from "@/lib/review-queries";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
@@ -26,11 +27,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // so new accounts appear automatically. The layout also renders on auth
   // pages and when the DB is unconfigured, so fall back quietly there.
   let accountOptions: AccountOption[] = FALLBACK_ACCOUNT_OPTIONS;
+  let uncategorisedCount: number | null = null;
   try {
-    accountOptions = sortAccountOptions(
-      (await listAccounts()).map((a) => ({ slug: a.slug, name: a.name, kind: a.kind })),
-    );
+    const [accts, count] = await Promise.all([listAccounts(), getUncategorisedCount()]);
+    accountOptions = sortAccountOptions(accts.map((a) => ({ slug: a.slug, name: a.name, kind: a.kind })));
     if (accountOptions.length === 0) accountOptions = FALLBACK_ACCOUNT_OPTIONS;
+    uncategorisedCount = count;
   } catch {
     // Keep the fallback options; pages surface DB errors themselves.
   }
@@ -38,7 +40,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html lang="en">
       <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
         <Suspense fallback={null}>
-          <Nav />
+          <Nav uncategorisedCount={uncategorisedCount} />
           <FilterPersistence />
         </Suspense>
         <main className="mx-auto w-full max-w-7xl px-4 py-6">

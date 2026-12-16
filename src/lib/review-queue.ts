@@ -1,0 +1,278 @@
+import { UNCATEGORISED } from "./holistic";
+import { merchantKey } from "./merchant";
+
+/**
+ * Pure logic for the Uncategorised review queue (/review): grouping
+ * uncategorised transactions by merchant, sorting the queue, and deriving
+ * evidence-based category suggestions from already-categorised rows.
+ * Kept free of DB access so it can be unit-tested directly.
+ */
+
+/** Window event carrying the fresh uncategorised count after a review edit. */
+export const REVIEW_COUNT_EVENT = "fd:uncategorised-count";
+
+export interface ReviewTxRow {
+  id: string;
+  date: string;
+  description: string;
+  merchant: string;
+  amountCents: number;
+  isDebit: boolean;
+  accountId: string;
+  accountSlug: string;
+  accountName: string;
+  hasSingleOverride: boolean;
+}
+
+export interface QueueAccount {
+  slug: string;
+  name: string;
+  count: number;
+}
+
+export interface MerchantQueueItem {
+  /** Normalised merchant key (same key merchant_rules use). */
+  key: string;
+  /** Most common raw merchant string in the group. */
+  displayName: string;
+  count: number;
+  debitCents: number;
+  creditCents: number;
+  /** debitCents + creditCents — total dollars at stake. */
+  absCents: number;
+  minDate: string;
+  maxDate: string;
+  accounts: QueueAccount[];
+  /** Up to 3 most recent transactions, for a quick look at the card. */
+  samples: ReviewTxRow[];
+  /** Up to 10 most recent transactions, previewed for single-row applies. */
+  preview: ReviewTxRow[];
+  /** Rows with a single override: merchant-scope applies skip these. */
+  overrideCount: number;
+  suggestion: Suggestion | null;
+}
+
+export type QueueSort = "amount" | "count" | "recent";
+
+export function parseQueueSort(value: string | string[] | undefined): QueueSort {
+  const v = Array.isArray(value) ? value[0] : value;
+  return v === "count" || v === "recent" ? v : "amount";
+}
+
+function byDateDesc(a: ReviewTxRow, b: ReviewTxRow): number {
+  return b.date.localeCompare(a.date) || b.id.localeCompare(a.id);
+}
+
+/** Group uncategorised rows by normalised merchant key (across accounts). */
+export function groupUncategorised(rows: ReviewTxRow[]): MerchantQueueItem[] {
+  const groups = new Map<string, ReviewTxRow[]>();
+  for (const row of rows) {
+    const key = merchantKey(row.merchant);
+    const list = groups.get(key);
+    if (list) list.push(row);
+    else groups.set(key, [row]);
+  }
+
+  const items: MerchantQueueItem[] = [];
+  for (const [key, list] of groups) {
+    const sorted = [...list].sort(byDateDesc);
+    const nameCounts = new Map<string, number>();
+    const accountCounts = new Map<string, QueueAccount>();
+    let debitCents = 0;
+    let creditCents = 0;
+    let overrideCount = 0;
+    for (const row of list) {
+      nameCounts.set(row.merchant, (nameCounts.get(row.merchant) ?? 0) + 1);
+      const acct = accountCounts.get(row.accountSlug);
+      if (acct) acct.count += 1;
+      else accountCounts.set(row.accountSlug, { slug: row.accountSlug, name: row.accountName, count: 1 });
+      if (row.isDebit) debitCents += row.amountCents;
+      else creditCents += row.amountCents;
+      if (row.hasSingleOverride) overrideCount += 1;
+    }
+    const displayName = [...nameCounts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0][0];
+    const dates = list.map((r) => r.date).sort();
+    items.push({
+      key,
+      displayName,
+      count: list.length,
+      debitCents,
+      creditCents,
+      absCents: debitCents + creditCents,
+      minDate: dates[0],
+      maxDate: dates[dates.length - 1],
+      accounts: [...accountCounts.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)),
+      samples: sorted.slice(0, 3),
+      preview: sorted.slice(0, 10),
+      overrideCount,
+      suggestion: null,
+    });
+  }
+  return items;
+}
+
+/** Sort the queue: biggest dollars first by default. Returns a new array. */
+export function sortQueue(items: MerchantQueueItem[], sort: QueueSort): MerchantQueueItem[] {
+  const sorted = [...items];
+  if (sort === "count") {
+    sorted.sort((a, b) => b.count - a.count || b.absCents - a.absCents || a.displayName.localeCompare(b.displayName));
+  } else if (sort === "recent") {
+    sorted.sort((a, b) => b.maxDate.localeCompare(a.maxDate) || b.absCents - a.absCents || a.displayName.localeCompare(b.displayName));
+  } else {
+    sorted.sort((a, b) => b.absCents - a.absCents || b.count - a.count || a.displayName.localeCompare(b.displayName));
+  }
+  return sorted;
+}
+
+export interface QueueTotals {
+  merchants: number;
+  transactions: number;
+  absCents: number;
+}
+
+export function queueTotals(items: MerchantQueueItem[]): QueueTotals {
+  return {
+    merchants: items.length,
+    transactions: items.reduce((sum, i) => sum + i.count, 0),
+    absCents: items.reduce((sum, i) => sum + i.absCents, 0),
+  };
+}
+
+/** Session progress: fraction of the starting transaction count cleared. */
+export function reviewProgress(startTransactions: number, remainingTransactions: number): number {
+  if (startTransactions <= 0) return 1;
+  const done = startTransactions - remainingTransactions;
+  return Math.min(1, Math.max(0, done / startTransactions));
+}
+
+/* ------------------------------------------------------------------ */
+/* Suggestions from categorised evidence                               */
+/* ------------------------------------------------------------------ */
+
+export interface EvidenceRow {
+  merchant: string;
+  categoryName: string;
+  count: number;
+}
+
+export interface MerchantEvidence {
+  key: string;
+  displayName: string;
+  total: number;
+  byCategory: Record<string, number>;
+}
+
+export interface Suggestion {
+  categoryName: string;
+  /** The categorised merchant variant the evidence came from. */
+  evidenceMerchant: string;
+  /** Categorised rows supporting the suggested category. */
+  evidenceCount: number;
+  /** All categorised rows for that variant. */
+  totalEvidence: number;
+  match: "exact" | "contains" | "tokens";
+}
+
+/** Aggregate categorised (merchant, category, count) rows by merchant key. */
+export function buildEvidence(rows: EvidenceRow[]): MerchantEvidence[] {
+  const byKey = new Map<string, MerchantEvidence & { nameCounts: Map<string, number> }>();
+  for (const row of rows) {
+    if (row.categoryName === UNCATEGORISED || row.count <= 0) continue;
+    const key = merchantKey(row.merchant);
+    let ev = byKey.get(key);
+    if (!ev) {
+      ev = { key, displayName: row.merchant, total: 0, byCategory: {}, nameCounts: new Map() };
+      byKey.set(key, ev);
+    }
+    ev.total += row.count;
+    ev.byCategory[row.categoryName] = (ev.byCategory[row.categoryName] ?? 0) + row.count;
+    ev.nameCounts.set(row.merchant, (ev.nameCounts.get(row.merchant) ?? 0) + row.count);
+  }
+  return [...byKey.values()].map(({ nameCounts, ...ev }) => ({
+    ...ev,
+    displayName: [...nameCounts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0][0],
+  }));
+}
+
+const TOKEN_STOP = new Set(["PTY", "LTD", "THE", "AND", "COM", "AU", "AUS", "AUSTRALIA", "INC", "PTYLTD"]);
+
+function tokensOf(key: string): Set<string> {
+  return new Set(key.split(" ").filter((t) => t.length >= 3 && !TOKEN_STOP.has(t)));
+}
+
+function stripped(key: string): string {
+  return key.replace(/[^A-Z0-9]/g, "");
+}
+
+type MatchKind = Suggestion["match"];
+const MATCH_RANK: Record<MatchKind, number> = { exact: 3, contains: 2, tokens: 1 };
+
+function matchKind(targetKey: string, evidenceKey: string): MatchKind | null {
+  if (targetKey === evidenceKey) return "exact";
+  const t = stripped(targetKey);
+  const e = stripped(evidenceKey);
+  // Space-insensitive containment catches OCR-concatenated variants such as
+  // "TOAFSHNOMAFSHNOM" vs "AFSH NOM", mirroring the import categoriser's
+  // description-contains rule (minimum length guards against noise).
+  if (e.length >= 5 && t.length >= 5 && (t.includes(e) || e.includes(t))) return "contains";
+  const tTokens = tokensOf(targetKey);
+  const eTokens = tokensOf(evidenceKey);
+  if (tTokens.size === 0 || eTokens.size === 0) return null;
+  const shared = [...tTokens].filter((tok) => eTokens.has(tok));
+  if (shared.length === 0 || !shared.some((tok) => tok.length >= 4)) return null;
+  const jaccard = shared.length / new Set([...tTokens, ...eTokens]).size;
+  return jaccard >= 0.5 ? "tokens" : null;
+}
+
+/**
+ * Suggest a category for an uncategorised merchant from categorised
+ * evidence: exact merchant-key matches first, then space-insensitive
+ * containment, then strong token overlap. A suggestion is only made when
+ * the evidence has a strict-majority category (at least 2 supporting rows,
+ * or 1 for an exact key match). No evidence -> null, never a guess.
+ */
+export function suggestForMerchant(key: string, evidence: MerchantEvidence[]): Suggestion | null {
+  let best: (Suggestion & { rank: number }) | null = null;
+  for (const ev of evidence) {
+    const match = matchKind(key, ev.key);
+    if (!match) continue;
+    const ranked = Object.entries(ev.byCategory).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+    const [topCategory, topCount] = ranked[0];
+    const tied = ranked.length > 1 && ranked[1][1] === topCount;
+    if (tied) continue;
+    const strictMajority = topCount * 2 > ev.total;
+    const enoughRows = topCount >= 2 || match === "exact";
+    if (!strictMajority || !enoughRows) continue;
+    const candidate = {
+      categoryName: topCategory,
+      evidenceMerchant: ev.displayName,
+      evidenceCount: topCount,
+      totalEvidence: ev.total,
+      match,
+      rank: MATCH_RANK[match],
+    };
+    if (
+      !best ||
+      candidate.rank > best.rank ||
+      (candidate.rank === best.rank && candidate.evidenceCount > best.evidenceCount) ||
+      (candidate.rank === best.rank &&
+        candidate.evidenceCount === best.evidenceCount &&
+        candidate.totalEvidence > best.totalEvidence)
+    ) {
+      best = candidate;
+    }
+  }
+  if (!best) return null;
+  return {
+    categoryName: best.categoryName,
+    evidenceMerchant: best.evidenceMerchant,
+    evidenceCount: best.evidenceCount,
+    totalEvidence: best.totalEvidence,
+    match: best.match,
+  };
+}
+
+/** Attach suggestions to queue items (mutates copies, returns new array). */
+export function attachSuggestions(items: MerchantQueueItem[], evidence: MerchantEvidence[]): MerchantQueueItem[] {
+  return items.map((item) => ({ ...item, suggestion: suggestForMerchant(item.key, evidence) }));
+}

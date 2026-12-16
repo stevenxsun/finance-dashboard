@@ -1,0 +1,538 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import UndoButton from "@/components/UndoButton";
+import { FLOW_TYPES, FLOW_TYPE_LABELS, FLOW_TYPE_SHORT_LABELS, type FlowType } from "@/lib/flow-types";
+import { formatMoney, formatSigned } from "@/lib/format";
+import {
+  REVIEW_COUNT_EVENT,
+  reviewProgress,
+  type MerchantQueueItem,
+  type QueueTotals,
+} from "@/lib/review-queue";
+
+const SESSION_KEY = "fd-review-session-v1";
+
+interface ReviewCategory {
+  id: string;
+  name: string;
+  flowType: FlowType;
+}
+
+interface Session {
+  startMerchants: number;
+  startTransactions: number;
+  startAbsCents: number;
+  skipped: string[];
+}
+
+interface Props {
+  items: MerchantQueueItem[];
+  categories: ReviewCategory[];
+  totals: QueueTotals;
+  byAccount: { slug: string; name: string; count: number }[];
+}
+
+type QueueFilter = "all" | "pending" | "skipped";
+
+function dispatchCount(count: number) {
+  window.dispatchEvent(new CustomEvent<number>(REVIEW_COUNT_EVENT, { detail: count }));
+}
+
+export default function ReviewClient({ items, categories, totals, byAccount }: Props) {
+  const router = useRouter();
+  const [session, setSession] = useState<Session | null>(null);
+  const [currentKey, setCurrentKey] = useState<string | null>(items[0]?.key ?? null);
+  const [filter, setFilter] = useState<QueueFilter>("all");
+  const [categoryValue, setCategoryValue] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const advanceRef = useRef<{ fromKey: string; oldKeys: string[] } | null>(null);
+  const prefillKeyRef = useRef<string | null>(null);
+
+  // Session (starting totals + skipped set) lives in sessionStorage so a
+  // refresh mid-review keeps progress; loaded after mount to avoid
+  // hydration mismatch.
+  useEffect(() => {
+    let loaded: Session | null = null;
+    try {
+      const raw = window.sessionStorage.getItem(SESSION_KEY);
+      if (raw) loaded = JSON.parse(raw) as Session;
+    } catch {
+      loaded = null;
+    }
+    if (!loaded || typeof loaded.startTransactions !== "number") {
+      loaded = {
+        startMerchants: totals.merchants,
+        startTransactions: totals.transactions,
+        startAbsCents: totals.absCents,
+        skipped: [],
+      };
+    }
+    setSession(loaded);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (session) {
+      try {
+        window.sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
+      } catch {
+        // Storage unavailable; session state still works in memory.
+      }
+    }
+  }, [session]);
+
+  const skippedSet = useMemo(() => new Set(session?.skipped ?? []), [session]);
+  const visible = useMemo(() => {
+    if (filter === "skipped") return items.filter((i) => skippedSet.has(i.key));
+    if (filter === "pending") return items.filter((i) => !skippedSet.has(i.key));
+    return items;
+  }, [items, filter, skippedSet]);
+
+  const current = items.find((i) => i.key === currentKey) ?? visible[0] ?? items[0] ?? null;
+  const currentVisibleIndex = current ? visible.findIndex((i) => i.key === current.key) : -1;
+
+  // After a refresh (apply/undo), advance past the merchant just handled,
+  // or clamp to a still-existing merchant if the current one vanished.
+  useEffect(() => {
+    const keys = items.map((i) => i.key);
+    if (advanceRef.current) {
+      const { fromKey, oldKeys } = advanceRef.current;
+      advanceRef.current = null;
+      const pos = oldKeys.indexOf(fromKey);
+      let next: string | undefined;
+      for (let i = pos + 1; i < oldKeys.length; i++) {
+        if (keys.includes(oldKeys[i]) && !skippedSet.has(oldKeys[i])) {
+          next = oldKeys[i];
+          break;
+        }
+      }
+      if (!next) next = keys.find((k) => !skippedSet.has(k)) ?? keys[0];
+      if (next) setCurrentKey(next);
+      return;
+    }
+    if (currentKey && !keys.includes(currentKey)) {
+      setCurrentKey(keys.find((k) => !skippedSet.has(k)) ?? keys[0] ?? null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items]);
+
+  // Prefill the picker with the suggestion when the merchant changes.
+  useEffect(() => {
+    if (current && prefillKeyRef.current !== current.key) {
+      prefillKeyRef.current = current.key;
+      setCategoryValue(current.suggestion?.categoryName ?? "");
+      setMessage(null);
+    }
+  }, [current]);
+
+  const matchedCategory = categories.find((c) => c.name.toLowerCase() === categoryValue.trim().toLowerCase());
+  const categoryValid = categoryValue.trim().length > 0 && categoryValue.trim().toLowerCase() !== "uncategorised";
+
+  const progress = session ? reviewProgress(session.startTransactions, totals.transactions) : 0;
+  const cleared = session ? Math.max(0, session.startTransactions - totals.transactions) : 0;
+
+  function jumpTo(key: string) {
+    setCurrentKey(key);
+    setMessage(null);
+  }
+
+  function step(delta: number) {
+    if (visible.length === 0) return;
+    const idx = currentVisibleIndex >= 0 ? currentVisibleIndex : 0;
+    const next = visible[Math.min(visible.length - 1, Math.max(0, idx + delta))];
+    if (next) jumpTo(next.key);
+  }
+
+  function skipCurrent() {
+    if (!current || !session) return;
+    const skipped = session.skipped.includes(current.key) ? session.skipped : [...session.skipped, current.key];
+    setSession({ ...session, skipped });
+    const keys = items.map((i) => i.key);
+    const pos = keys.indexOf(current.key);
+    const next = keys.slice(pos + 1).find((k) => !skipped.includes(k)) ?? keys.find((k) => !skipped.includes(k));
+    if (next && next !== current.key) {
+      jumpTo(next);
+    } else {
+      setMessage("All remaining merchants are skipped. Use the Skipped filter to revisit them.");
+    }
+  }
+
+  function unskip(key: string) {
+    if (!session) return;
+    setSession({ ...session, skipped: session.skipped.filter((k) => k !== key) });
+  }
+
+  async function refreshCount() {
+    try {
+      const res = await fetch("/api/review/count");
+      const body = await res.json().catch(() => ({}));
+      if (res.ok && typeof body.count === "number") dispatchCount(body.count);
+    } catch {
+      // Badge refresh is best-effort; the layout refetches on navigation.
+    }
+  }
+
+  async function applyMerchant(categoryName: string) {
+    if (!current) return;
+    setBusy(true);
+    setMessage(null);
+    const res = await fetch("/api/review/merchant", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ merchantKey: current.key, categoryName }),
+    });
+    const body = await res.json().catch(() => ({}));
+    setBusy(false);
+    if (!res.ok) {
+      setMessage(body.error ?? "Apply failed");
+      return;
+    }
+    if (session && session.skipped.includes(current.key)) unskip(current.key);
+    advanceRef.current = { fromKey: current.key, oldKeys: items.map((i) => i.key) };
+    if (typeof body.remaining === "number") dispatchCount(body.remaining);
+    setMessage(
+      `Categorised ${body.changed} transaction(s) as ${body.categoryName}` +
+        (body.skippedOverride > 0 ? ` (${body.skippedOverride} with a single override skipped)` : ""),
+    );
+    router.refresh();
+  }
+
+  async function applySingle(transactionId: string) {
+    if (!current || !categoryValid) return;
+    setBusy(true);
+    setMessage(null);
+    const res = await fetch(`/api/transactions/${transactionId}/category`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ categoryName: categoryValue.trim(), scope: "single" }),
+    });
+    const body = await res.json().catch(() => ({}));
+    setBusy(false);
+    if (!res.ok) {
+      setMessage(body.error ?? "Save failed");
+      return;
+    }
+    if (current.count <= 1) {
+      advanceRef.current = { fromKey: current.key, oldKeys: items.map((i) => i.key) };
+    }
+    setMessage(`Categorised 1 transaction as ${categoryValue.trim()}`);
+    await refreshCount();
+    router.refresh();
+  }
+
+  function resetSession() {
+    const fresh: Session = {
+      startMerchants: totals.merchants,
+      startTransactions: totals.transactions,
+      startAbsCents: totals.absCents,
+      skipped: [],
+    };
+    setSession(fresh);
+    setMessage("Session progress reset.");
+  }
+
+  if (!current) {
+    return (
+      <div className="rounded-lg border border-neutral-200 p-6 text-center dark:border-neutral-800">
+        <p className="text-lg font-medium">All caught up</p>
+        <p className="mt-1 text-sm text-neutral-500">Nothing is uncategorised right now.</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      {/* Progress header */}
+      <section className="rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <p className="text-sm">
+            <strong>{totals.merchants.toLocaleString()}</strong> merchants ·{" "}
+            <strong>{totals.transactions.toLocaleString()}</strong> transactions ·{" "}
+            <strong>{formatMoney(totals.absCents)}</strong> remaining
+          </p>
+          {session && (
+            <p className="text-xs text-neutral-500">
+              Session: cleared {cleared.toLocaleString()} of {session.startTransactions.toLocaleString()} transactions
+              {session.skipped.length > 0 ? ` · ${session.skipped.length} skipped` : ""}
+            </p>
+          )}
+          <span className="ml-auto flex items-center gap-2">
+            <UndoButton />
+            <button
+              onClick={resetSession}
+              className="rounded-md border border-neutral-300 px-3 py-1.5 text-sm dark:border-neutral-700"
+            >
+              Reset session
+            </button>
+          </span>
+        </div>
+        <div
+          className="mt-3 h-2 overflow-hidden rounded-full bg-neutral-200 dark:bg-neutral-800"
+          role="progressbar"
+          aria-valuenow={Math.round(progress * 100)}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-label="Review progress"
+        >
+          <div className="h-full bg-green-600 transition-all" style={{ width: `${Math.round(progress * 100)}%` }} />
+        </div>
+        {byAccount.length > 0 && (
+          <p className="mt-3 flex flex-wrap gap-1.5 text-xs text-neutral-500">
+            {byAccount.map((a) => (
+              <span key={a.slug} className="rounded-full border border-neutral-300 px-2 py-0.5 dark:border-neutral-700">
+                {a.name}: {a.count.toLocaleString()}
+              </span>
+            ))}
+          </p>
+        )}
+      </section>
+
+      <div className="grid gap-4 lg:grid-cols-[20rem_1fr]">
+        {/* Merchant card (first on mobile) */}
+        <section className="order-1 rounded-lg border border-neutral-200 p-4 dark:border-neutral-800 lg:order-2">
+          <div className="flex flex-wrap items-start gap-2">
+            <div className="min-w-0">
+              <h2 className="truncate text-lg font-semibold">{current.displayName}</h2>
+              <p className="text-xs text-neutral-500">
+                {current.count.toLocaleString()} transaction(s) · {current.minDate} → {current.maxDate}
+                {skippedSet.has(current.key) ? " · skipped this session" : ""}
+              </p>
+            </div>
+            <div className="ml-auto flex gap-1">
+              <button
+                onClick={() => step(-1)}
+                disabled={currentVisibleIndex <= 0}
+                className="rounded-md border border-neutral-300 px-3 py-1.5 text-sm disabled:opacity-40 dark:border-neutral-700"
+              >
+                ← Prev
+              </button>
+              <button
+                onClick={() => step(1)}
+                disabled={currentVisibleIndex < 0 || currentVisibleIndex >= visible.length - 1}
+                className="rounded-md border border-neutral-300 px-3 py-1.5 text-sm disabled:opacity-40 dark:border-neutral-700"
+              >
+                Next →
+              </button>
+            </div>
+          </div>
+
+          <div className="mt-3 grid grid-cols-3 gap-2 text-sm">
+            <div className="rounded-md bg-neutral-50 p-2 dark:bg-neutral-900">
+              <p className="text-xs text-neutral-500">Debits</p>
+              <p className="font-medium text-red-600">{formatMoney(current.debitCents)}</p>
+            </div>
+            <div className="rounded-md bg-neutral-50 p-2 dark:bg-neutral-900">
+              <p className="text-xs text-neutral-500">Credits</p>
+              <p className="font-medium text-green-600">{formatMoney(current.creditCents)}</p>
+            </div>
+            <div className="rounded-md bg-neutral-50 p-2 dark:bg-neutral-900">
+              <p className="text-xs text-neutral-500">Accounts</p>
+              <p className="font-medium">{current.accounts.map((a) => a.name).join(", ")}</p>
+            </div>
+          </div>
+
+          {current.suggestion && (
+            <div className="mt-3 flex flex-wrap items-center gap-2 rounded-md border border-green-300 bg-green-50 p-3 text-sm dark:border-green-800 dark:bg-green-950">
+              <span>
+                Suggested: <strong>{current.suggestion.categoryName}</strong> (based on{" "}
+                {current.suggestion.evidenceCount} categorised row(s) for “{current.suggestion.evidenceMerchant}”)
+              </span>
+              <button
+                onClick={() => applyMerchant(current.suggestion!.categoryName)}
+                disabled={busy}
+                className="ml-auto rounded-md bg-green-700 px-3 py-1.5 text-white disabled:opacity-40"
+              >
+                Accept suggestion
+              </button>
+            </div>
+          )}
+
+          {/* Category picker */}
+          <div className="mt-4 space-y-2">
+            <label className="flex flex-col gap-1 text-sm">
+              <span className="text-xs text-neutral-500">Category</span>
+              <span className="flex items-center gap-2">
+                <input
+                  list="review-categories"
+                  value={categoryValue}
+                  onChange={(e) => setCategoryValue(e.target.value)}
+                  placeholder="Type to search categories…"
+                  className="w-full rounded-md border border-neutral-300 px-2 py-2 dark:border-neutral-700 dark:bg-neutral-900"
+                  aria-label="Category"
+                />
+                {matchedCategory && (
+                  <span className="whitespace-nowrap rounded-full border border-neutral-300 px-2 py-0.5 text-xs dark:border-neutral-700">
+                    {FLOW_TYPE_SHORT_LABELS[matchedCategory.flowType]}
+                  </span>
+                )}
+              </span>
+              <datalist id="review-categories">
+                {categories.map((c) => (
+                  <option key={c.id} value={c.name} />
+                ))}
+              </datalist>
+            </label>
+            <div className="space-y-1.5">
+              {FLOW_TYPES.map((ft) => {
+                const group = categories.filter((c) => c.flowType === ft);
+                if (group.length === 0) return null;
+                return (
+                  <p key={ft} className="flex flex-wrap items-center gap-1 text-xs">
+                    <span className="w-24 shrink-0 text-neutral-500">{FLOW_TYPE_LABELS[ft]}</span>
+                    {group.map((c) => (
+                      <button
+                        key={c.id}
+                        onClick={() => setCategoryValue(c.name)}
+                        className={`rounded-full border px-2 py-0.5 ${
+                          matchedCategory?.id === c.id
+                            ? "border-neutral-900 bg-neutral-900 text-white dark:border-white dark:bg-white dark:text-neutral-900"
+                            : "border-neutral-300 hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"
+                        }`}
+                      >
+                        {c.name}
+                      </button>
+                    ))}
+                  </p>
+                );
+              })}
+            </div>
+            <div className="flex flex-wrap gap-2 pt-1">
+              <button
+                onClick={() => applyMerchant(categoryValue.trim())}
+                disabled={busy || !categoryValid}
+                className="rounded-md bg-neutral-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-40 dark:bg-white dark:text-neutral-900"
+              >
+                Apply to all {current.count.toLocaleString()} transaction(s)
+              </button>
+              {skippedSet.has(current.key) ? (
+                <button
+                  onClick={() => unskip(current.key)}
+                  className="rounded-md border border-neutral-300 px-4 py-2 text-sm dark:border-neutral-700"
+                >
+                  Un-skip
+                </button>
+              ) : (
+                <button
+                  onClick={skipCurrent}
+                  disabled={busy}
+                  className="rounded-md border border-neutral-300 px-4 py-2 text-sm disabled:opacity-40 dark:border-neutral-700"
+                >
+                  Skip
+                </button>
+              )}
+            </div>
+            {current.overrideCount > 0 && (
+              <p className="text-xs text-amber-600">
+                {current.overrideCount} transaction(s) carry a single override and will be skipped by “Apply to all”.
+              </p>
+            )}
+            {message && <p className="text-sm text-green-600">{message}</p>}
+          </div>
+
+          {/* Transaction preview with single-row apply */}
+          <div className="mt-4 overflow-x-auto rounded-md border border-neutral-200 dark:border-neutral-800">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="bg-neutral-50 text-left text-neutral-500 dark:bg-neutral-900">
+                  <th className="px-3 py-2">Date</th>
+                  <th className="px-3 py-2">Description</th>
+                  <th className="px-3 py-2">Account</th>
+                  <th className="px-3 py-2 text-right">Amount</th>
+                  <th className="px-3 py-2" />
+                </tr>
+              </thead>
+              <tbody>
+                {current.preview.map((tx) => (
+                  <tr key={tx.id} className="border-t border-neutral-100 align-top dark:border-neutral-800">
+                    <td className="whitespace-nowrap px-3 py-2">{tx.date}</td>
+                    <td className="px-3 py-2">
+                      {tx.description}
+                      {tx.hasSingleOverride && (
+                        <span className="block text-xs text-amber-600">single override</span>
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2">{tx.accountName}</td>
+                    <td className={`whitespace-nowrap px-3 py-2 text-right ${tx.isDebit ? "text-red-600" : "text-green-600"}`}>
+                      {formatSigned(tx.amountCents, tx.isDebit)}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2">
+                      <button
+                        onClick={() => applySingle(tx.id)}
+                        disabled={busy || !categoryValid}
+                        title="Apply the chosen category to this transaction only"
+                        className="rounded-md border border-neutral-300 px-2 py-1 text-xs disabled:opacity-40 dark:border-neutral-700"
+                      >
+                        Only this
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {current.count > current.preview.length && (
+            <p className="mt-2 text-xs text-neutral-500">
+              Showing the {current.preview.length} most recent of {current.count.toLocaleString()} transactions.
+            </p>
+          )}
+        </section>
+
+        {/* Jump list */}
+        <aside className="order-2 rounded-lg border border-neutral-200 p-3 dark:border-neutral-800 lg:order-1">
+          <div className="mb-2 flex gap-1 text-xs">
+            {(
+              [
+                ["all", "All"],
+                ["pending", "Not skipped"],
+                ["skipped", "Skipped"],
+              ] as [QueueFilter, string][]
+            ).map(([value, label]) => (
+              <button
+                key={value}
+                onClick={() => setFilter(value)}
+                className={`rounded-md px-2 py-1 ${
+                  filter === value
+                    ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900"
+                    : "text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <p className="mb-2 text-xs text-neutral-500">
+            {visible.length.toLocaleString()} merchant(s)
+            {currentVisibleIndex >= 0 ? ` · viewing ${currentVisibleIndex + 1} of ${visible.length}` : ""}
+          </p>
+          <div className="max-h-[32rem] space-y-1 overflow-y-auto pr-1">
+            {visible.map((item) => (
+              <button
+                key={item.key}
+                onClick={() => jumpTo(item.key)}
+                className={`block w-full rounded-md px-2 py-1.5 text-left text-sm ${
+                  item.key === current.key
+                    ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900"
+                    : "hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                }`}
+              >
+                <span className="flex items-baseline justify-between gap-2">
+                  <span className="truncate font-medium">{item.displayName}</span>
+                  <span className="shrink-0 text-xs">{formatMoney(item.absCents)}</span>
+                </span>
+                <span className={`flex items-center gap-1 text-xs ${item.key === current.key ? "" : "text-neutral-500"}`}>
+                  {item.count.toLocaleString()} txn · {item.maxDate}
+                  {item.suggestion && <span className="rounded-full border border-green-500 px-1 text-[10px]">suggested</span>}
+                  {skippedSet.has(item.key) && <span className="rounded-full border border-amber-500 px-1 text-[10px]">skipped</span>}
+                </span>
+              </button>
+            ))}
+            {visible.length === 0 && <p className="px-2 py-4 text-sm text-neutral-500">Nothing in this filter.</p>}
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+}

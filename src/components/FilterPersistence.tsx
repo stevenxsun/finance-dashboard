@@ -11,7 +11,10 @@ import {
   sharedFiltersStorageValue,
 } from "@/lib/shared-filters";
 
-const SKIP_PATHS = new Set(["/login", "/setup"]);
+// /review is a work queue over ALL uncategorised transactions; the shared
+// period/account filters do not apply there, so it neither restores nor
+// mirrors them.
+const SKIP_PATHS = new Set(["/login", "/setup", "/review"]);
 
 /**
  * Mirrors the shared URL filters into localStorage and restores them on
