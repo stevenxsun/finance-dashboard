@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { syncEditorValue } from "@/lib/category-editor";
 
 interface Props {
   transactionId: string;
@@ -14,6 +15,14 @@ interface Props {
 export default function CategoryEditor({ transactionId, currentCategory, originalCategory, categories, merchant }: Props) {
   const router = useRouter();
   const [value, setValue] = useState(currentCategory);
+  // router.refresh() after an undo/revert/merchant edit re-renders this row
+  // with a new currentCategory, but useState keeps the old input text.
+  // Follow the server value unless the user has unsaved typing.
+  const [prevCategory, setPrevCategory] = useState(currentCategory);
+  if (currentCategory !== prevCategory) {
+    setValue(syncEditorValue(value, prevCategory, currentCategory));
+    setPrevCategory(currentCategory);
+  }
   const [scope, setScope] = useState<"single" | "merchant">("single");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
