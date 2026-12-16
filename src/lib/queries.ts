@@ -8,7 +8,7 @@ import { categoryNetCents, summarizeFlows, type FlowSummary, type FlowType } fro
 export interface Filters {
   from?: string;
   to?: string;
-  accountSlug?: string; // 'all' | 'offset' | 'credit-card'
+  accountSlug?: string; // 'all' or any accounts-table slug
   /** Restrict to earned_income + living_expense flow types. */
   operatingOnly?: boolean;
   /** Restrict to a single flow type (page-specific filter). */

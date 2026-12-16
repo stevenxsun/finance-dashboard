@@ -81,7 +81,7 @@ export async function buildPreview(parse: ParseResult, accountSlug: string): Pro
 
   const rows: PreviewRow[] = hashed.map((h) => {
     const suggestion = suggestCategory(
-      { accountSlug: accountSlug as "offset" | "credit-card", merchant: h.merchant, description: h.description, csvCategory: h.csvCategory },
+      { accountSlug, merchant: h.merchant, description: h.description, csvCategory: h.csvCategory },
       rules,
       categoryNames,
     );

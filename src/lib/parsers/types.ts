@@ -1,4 +1,9 @@
-export type AccountSlug = "offset" | "credit-card";
+/**
+ * Any accounts-table slug (kebab-case). Parsers only ever *detect* the two
+ * ANZ formats ("offset" / "credit-card"), but an explicit account override
+ * may name any account in the DB.
+ */
+export type AccountSlug = string;
 export type StatementFormat = "seed" | "csv-offset" | "csv-cc" | "csv-generic" | "pdf";
 
 export interface ParsedRow {

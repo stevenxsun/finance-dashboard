@@ -2,14 +2,19 @@ import DbError from "@/components/DbError";
 import ImportClient from "@/components/ImportClient";
 import RollbackButton from "@/components/RollbackButton";
 import { DatabaseNotConfiguredError } from "@/lib/db/client";
+import { sortAccountOptions } from "@/lib/account-options";
 import { listImportBatches } from "@/lib/import-service";
-import { listCategories } from "@/lib/queries";
+import { listAccounts, listCategories } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
 
 export default async function ImportPage() {
   try {
-    const [categories, batches] = await Promise.all([listCategories(), listImportBatches()]);
+    const [categories, batches, accounts] = await Promise.all([
+      listCategories(),
+      listImportBatches(),
+      listAccounts(),
+    ]);
     return (
       <div className="space-y-6">
         <div>
@@ -19,7 +24,10 @@ export default async function ImportPage() {
             duplicates before anything is saved.
           </p>
         </div>
-        <ImportClient categories={categories.map((c) => c.name)} />
+        <ImportClient
+          categories={categories.map((c) => c.name)}
+          accounts={sortAccountOptions(accounts.map((a) => ({ slug: a.slug, name: a.name, kind: a.kind })))}
+        />
         <section className="rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
           <h2 className="mb-2 font-semibold">Import history</h2>
           <div className="overflow-x-auto">

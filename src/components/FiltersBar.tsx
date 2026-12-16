@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import ResetFiltersButton from "@/components/ResetFiltersButton";
+import type { AccountOption } from "@/lib/account-options";
 import { applySharedFilterChange, extractSharedFilters } from "@/lib/shared-filters";
 
 const YEARS = [2026, 2025, 2024, 2023, 2022, 2021, 2020, 2019];
@@ -13,14 +14,30 @@ const YEARS = [2026, 2025, 2024, 2023, 2022, 2021, 2020, 2019];
  * the shared URL params (period, account, operating mode) so every tab
  * sees the same filters. Page-specific params are preserved.
  */
-export default function FiltersBar() {
+export default function FiltersBar({ accounts }: { accounts: AccountOption[] }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const router = useRouter();
-  const [isPending, startTransition] = useTransition();
   const current = new URLSearchParams(searchParams.toString());
   const values = extractSharedFilters(current);
   const account = values.account ?? "all";
+  // "Applying…" state is tracked manually rather than via useTransition:
+  // a transition wrapping router.push to the URL already shown never
+  // completes (no navigation commits), which left the button stuck on
+  // "Applying…" until reload. The flag clears when the URL changes, and
+  // a timeout clears it regardless so the button can never wedge.
+  const [isApplying, setIsApplying] = useState(false);
+  const applyTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    setIsApplying(false);
+    if (applyTimeout.current) clearTimeout(applyTimeout.current);
+  }, [searchParams]);
+  useEffect(
+    () => () => {
+      if (applyTimeout.current) clearTimeout(applyTimeout.current);
+    },
+    [],
+  );
 
   // Optimistic period selection: highlight the clicked pill immediately
   // while the navigation commits; cleared once the URL catches up.
@@ -46,9 +63,14 @@ export default function FiltersBar() {
       account: (form.get("account") as string) || "all",
       operating: form.get("operating") === "1",
     });
-    startTransition(() => {
-      router.push(`${pathname}?${next.toString()}`, { scroll: false });
-    });
+    const href = `${pathname}?${next.toString()}`;
+    // Nothing changed: pushing the current URL is a no-op navigation, so
+    // skip it instead of showing a pending state that never resolves.
+    if (href === `${pathname}?${current.toString()}`) return;
+    setIsApplying(true);
+    if (applyTimeout.current) clearTimeout(applyTimeout.current);
+    applyTimeout.current = setTimeout(() => setIsApplying(false), 10_000);
+    router.push(href, { scroll: false });
   }
 
   return (
@@ -86,8 +108,12 @@ export default function FiltersBar() {
           <span className="text-xs text-neutral-500">Account</span>
           <select name="account" defaultValue={account} key={`account-${account}`} className="rounded-md border border-neutral-300 px-2 py-1.5 dark:border-neutral-700 dark:bg-neutral-900">
             <option value="all">All accounts</option>
-            <option value="offset">Hopkin Offset</option>
-            <option value="credit-card">ANZ Credit Card</option>
+            {accounts.map((a) => (
+              <option key={a.slug} value={a.slug}>{a.name}</option>
+            ))}
+            {account !== "all" && !accounts.some((a) => a.slug === account) && (
+              <option value={account}>{account}</option>
+            )}
           </select>
         </label>
         <label className="flex items-center gap-2 pb-2">
@@ -96,11 +122,11 @@ export default function FiltersBar() {
         </label>
         <button
           type="submit"
-          disabled={isPending}
-          aria-busy={isPending}
+          disabled={isApplying}
+          aria-busy={isApplying}
           className="rounded-md bg-neutral-900 px-3 py-1.5 text-white disabled:opacity-60 dark:bg-white dark:text-neutral-900"
         >
-          {isPending ? "Applying…" : "Apply"}
+          {isApplying ? "Applying…" : "Apply"}
         </button>
         <ResetFiltersButton />
       </form>

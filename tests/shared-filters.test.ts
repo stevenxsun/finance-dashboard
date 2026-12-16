@@ -32,13 +32,25 @@ describe("extractSharedFilters", () => {
     });
   });
 
-  it("drops invalid dates and unknown accounts", () => {
-    expect(extractSharedFilters(params("from=not-a-date&to=2025-13-99x&account=joint"))).toEqual({
+  it("drops invalid dates and malformed account slugs", () => {
+    expect(extractSharedFilters(params("from=not-a-date&to=2025-13-99x&account=Joint Account!"))).toEqual({
       from: undefined,
       to: undefined,
       account: undefined,
       operating: undefined,
     });
+    expect(extractSharedFilters(params("account=ALL"))).toEqual({
+      from: undefined,
+      to: undefined,
+      account: undefined,
+      operating: undefined,
+    });
+  });
+
+  it("accepts any well-formed account slug, not just the original two", () => {
+    for (const slug of ["28-degrees", "coles", "woolworths", "offset", "credit-card"]) {
+      expect(extractSharedFilters(params(`account=${slug}`)).account).toBe(slug);
+    }
   });
 });
 
@@ -54,6 +66,12 @@ describe("buildTabHref", () => {
   it("drops page-specific params like pagination and search", () => {
     const current = params("account=offset&page=3&q=coffee&category=abc&edited=1&merchant=Woolworths");
     expect(buildTabHref("/accounts", current)).toBe("/accounts?account=offset");
+  });
+
+  it("carries newer account slugs across tabs", () => {
+    const current = params("account=28-degrees&from=2025-01-01");
+    expect(buildTabHref("/accounts", current)).toBe("/accounts?from=2025-01-01&account=28-degrees");
+    expect(buildTabHref("/transactions", current)).toBe("/transactions?from=2025-01-01&account=28-degrees");
   });
 
   it("returns the bare path when no shared filters are set", () => {
@@ -172,7 +190,19 @@ describe("storage roundtrip", () => {
   it("rejects invalid stored payloads", () => {
     expect(parseStoredFilters(null)).toBeNull();
     expect(parseStoredFilters("not json")).toBeNull();
-    expect(parseStoredFilters(JSON.stringify({ account: "joint", from: "nope" }))).toBeNull();
+    expect(parseStoredFilters(JSON.stringify({ account: "Not A Slug", from: "nope" }))).toBeNull();
+  });
+
+  it("restores a stored newer account slug", () => {
+    const value = sharedFiltersStorageValue({ account: "woolworths" });
+    expect(parseStoredFilters(value)).toEqual({
+      from: undefined,
+      to: undefined,
+      account: "woolworths",
+      operating: undefined,
+    });
+    const merged = mergeForRestore(params(""), parseStoredFilters(value));
+    expect(merged?.get("account")).toBe("woolworths");
   });
 
   it("serializeSharedFilters omits defaults", () => {

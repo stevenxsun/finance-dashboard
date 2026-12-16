@@ -4,7 +4,8 @@ import { apiError } from "@/lib/api-helpers";
 import { confirmImport, confirmRowSchema } from "@/lib/import-service";
 
 const schema = z.object({
-  accountSlug: z.enum(["offset", "credit-card"]),
+  // Any accounts-table slug; confirmImport verifies it exists in the DB.
+  accountSlug: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
   filename: z.string().min(1).max(300),
   fileSha256: z.string().min(1).max(100),
   format: z.string().min(1).max(50),

@@ -73,13 +73,13 @@ export default async function TrendsPage({
               {filters.to && <input type="hidden" name="to" value={filters.to} />}
               <input type="hidden" name="account" value={filters.account} />
               {filters.operating && <input type="hidden" name="operating" value="1" />}
-              <select name="flow" defaultValue={filters.flowType ?? ""} className="rounded-md border border-neutral-300 px-2 py-1.5 text-sm dark:border-neutral-700 dark:bg-neutral-900">
+              <select name="flow" defaultValue={filters.flowType ?? ""} key={`flow-${filters.flowType ?? ""}`} className="rounded-md border border-neutral-300 px-2 py-1.5 text-sm dark:border-neutral-700 dark:bg-neutral-900">
                 <option value="">All flows</option>
                 {FLOW_TYPES.map((ft) => (
                   <option key={ft} value={ft}>{FLOW_TYPE_LABELS[ft]}</option>
                 ))}
               </select>
-              <select name="category" defaultValue={selected?.id} className="rounded-md border border-neutral-300 px-2 py-1.5 text-sm dark:border-neutral-700 dark:bg-neutral-900">
+              <select name="category" defaultValue={selected?.id} key={`category-${selected?.id ?? ""}`} className="rounded-md border border-neutral-300 px-2 py-1.5 text-sm dark:border-neutral-700 dark:bg-neutral-900">
                 {pickerCategories.map((c) => (
                   <option key={c.id} value={c.id}>{c.name}</option>
                 ))}

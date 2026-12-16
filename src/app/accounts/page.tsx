@@ -1,9 +1,11 @@
+import { Fragment } from "react";
 import Link from "next/link";
 import DbError from "@/components/DbError";
 import { DatabaseNotConfiguredError } from "@/lib/db/client";
 import { parseFilters } from "@/lib/filter-params";
 import { formatMoney } from "@/lib/format";
-import { getLatestBalances, getPeriodBalances, getYearMatrix, listTransactions } from "@/lib/queries";
+import { sortAccountOptions } from "@/lib/account-options";
+import { getLatestBalances, getPeriodBalances, getYearMatrix, listAccounts, listTransactions } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
 
@@ -16,14 +18,9 @@ export default async function AccountsPage({
   const filters = parseFilters(params);
   // The ledger shows one account at a time (page-specific `ledger` param).
   // It follows a specific shared account selection, otherwise defaults to
-  // the offset account. Period defaults to full history.
+  // the first account (offset-style accounts sort first). Period defaults
+  // to full history. Account list comes from the DB so new accounts work.
   const ledgerParam = Array.isArray(params.ledger) ? params.ledger[0] : params.ledger;
-  const account =
-    ledgerParam === "credit-card" || ledgerParam === "offset"
-      ? ledgerParam
-      : filters.account === "credit-card"
-        ? "credit-card"
-        : "offset";
   const from = filters.from ?? "2019-01-01";
   const to = filters.to ?? "2026-12-31";
   const ledgerHref = (slug: string) => {
@@ -38,24 +35,52 @@ export default async function AccountsPage({
   const ledgerPill = (active: boolean) =>
     `rounded-full border px-2.5 py-1 text-xs ${active ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900" : "border-neutral-300 dark:border-neutral-700"}`;
   try {
+    const accountOptions = sortAccountOptions(
+      (await listAccounts()).map((a) => ({ slug: a.slug, name: a.name, kind: a.kind })),
+    );
+    const slugs = new Set(accountOptions.map((a) => a.slug));
+    const account =
+      ledgerParam && slugs.has(ledgerParam)
+        ? ledgerParam
+        : slugs.has(filters.account)
+          ? filters.account
+          : (accountOptions[0]?.slug ?? "offset");
     const [balances, matrix, periodBalances, ledger] = await Promise.all([
       getLatestBalances(),
       getYearMatrix(),
       getPeriodBalances(from, to),
       listTransactions({ accountSlug: account, from, to, page: 1, pageSize: 100 }),
     ]);
+    const orderedBalances = sortAccountOptions(balances.map((b) => ({ ...b.account, balance: b }))).map(
+      (o) => o.balance,
+    );
+    const orderedPeriodBalances = sortAccountOptions(
+      periodBalances.map((p) => ({ ...p.account, period: p })),
+    ).map((o) => o.period);
     const years = [...new Set(matrix.map((m) => m.year))].sort();
     const cell = (year: string, slug: string) => matrix.find((m) => m.year === year && m.accountSlug === slug);
     return (
       <div className="space-y-6">
         <h1 className="text-2xl font-semibold">Accounts</h1>
         <div className="grid gap-4 md:grid-cols-2">
-          {balances.map((b) => (
-            <section key={b.account.id} className="rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
-              <h2 className="font-semibold">{b.account.name}</h2>
+          {orderedBalances.map((b) => (
+            <section
+              key={b.account.id}
+              className={`rounded-lg border p-4 ${b.account.slug === account ? "border-neutral-900 dark:border-white" : "border-neutral-200 dark:border-neutral-800"}`}
+            >
+              <h2 className="font-semibold">
+                <Link className="underline-offset-2 hover:underline" href={ledgerHref(b.account.slug)}>
+                  {b.account.name}
+                </Link>
+              </h2>
               <p className="text-sm text-neutral-500">{b.count.toLocaleString()} transactions · {b.minDate ?? "-"} to {b.maxDate ?? "-"}</p>
               <p className="mt-2 text-xl font-semibold">{b.latestBalanceCents === null ? "-" : formatMoney(b.latestBalanceCents)}</p>
               <p className="text-xs text-neutral-500">Latest balance {b.latestDate ?? ""}</p>
+              <p className="mt-2 text-xs">
+                <Link className="underline" href={ledgerHref(b.account.slug)}>
+                  {b.account.slug === account ? "Ledger shown below" : "View ledger"}
+                </Link>
+              </p>
             </section>
           ))}
         </div>
@@ -65,28 +90,45 @@ export default async function AccountsPage({
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-left text-neutral-500">
-                  <th className="py-1">Year</th>
-                  <th>Offset earned</th><th>Offset living</th><th>Offset non-op</th><th>Offset net</th>
-                  <th>Card earned</th><th>Card living</th><th>Card non-op</th><th>Card net</th>
-                  <th>Combined net</th>
+                  <th className="py-1" rowSpan={2}>Year</th>
+                  {accountOptions.map((a) => (
+                    <th key={a.slug} colSpan={4} className="max-w-40 truncate px-2" title={a.name}>
+                      {a.name}
+                    </th>
+                  ))}
+                  <th rowSpan={2}>Combined net</th>
+                </tr>
+                <tr className="text-left text-neutral-500">
+                  {accountOptions.map((a) => (
+                    <Fragment key={a.slug}>
+                      <th className="px-2 font-normal">Earned</th>
+                      <th className="px-2 font-normal">Living</th>
+                      <th className="px-2 font-normal">Non-op</th>
+                      <th className="px-2 font-normal">Net</th>
+                    </Fragment>
+                  ))}
                 </tr>
               </thead>
               <tbody>
                 {years.map((year) => {
-                  const off = cell(year, "offset");
-                  const cc = cell(year, "credit-card");
-                  const combined = (off?.netCents ?? 0) + (cc?.netCents ?? 0);
+                  const combined = accountOptions.reduce(
+                    (sum, a) => sum + (cell(year, a.slug)?.netCents ?? 0),
+                    0,
+                  );
                   return (
                     <tr key={year} className="border-t border-neutral-100 dark:border-neutral-800">
                       <td className="py-1.5 font-medium">{year}</td>
-                      <td>{formatMoney(off?.earnedCents ?? 0)}</td>
-                      <td>{formatMoney(off?.livingCents ?? 0)}</td>
-                      <td>{formatMoney(off?.nonOperatingNetCents ?? 0)}</td>
-                      <td>{formatMoney(off?.netCents ?? 0)}</td>
-                      <td>{formatMoney(cc?.earnedCents ?? 0)}</td>
-                      <td>{formatMoney(cc?.livingCents ?? 0)}</td>
-                      <td>{formatMoney(cc?.nonOperatingNetCents ?? 0)}</td>
-                      <td>{formatMoney(cc?.netCents ?? 0)}</td>
+                      {accountOptions.map((a) => {
+                        const c = cell(year, a.slug);
+                        return (
+                          <Fragment key={a.slug}>
+                            <td className="px-2">{formatMoney(c?.earnedCents ?? 0)}</td>
+                            <td className="px-2">{formatMoney(c?.livingCents ?? 0)}</td>
+                            <td className="px-2">{formatMoney(c?.nonOperatingNetCents ?? 0)}</td>
+                            <td className="px-2">{formatMoney(c?.netCents ?? 0)}</td>
+                          </Fragment>
+                        );
+                      })}
                       <td className="font-semibold">{formatMoney(combined)}</td>
                     </tr>
                   );
@@ -100,12 +142,15 @@ export default async function AccountsPage({
           <h2 className="mb-2 font-semibold">Period balances &amp; ledger</h2>
           <div className="mb-3 flex flex-wrap items-center gap-1.5 text-xs">
             <span className="mr-1 text-neutral-500">Ledger account:</span>
-            <Link className={ledgerPill(account === "offset")} href={ledgerHref("offset")}>Hopkin Offset</Link>
-            <Link className={ledgerPill(account === "credit-card")} href={ledgerHref("credit-card")}>ANZ Credit Card</Link>
+            {accountOptions.map((a) => (
+              <Link key={a.slug} className={ledgerPill(account === a.slug)} href={ledgerHref(a.slug)}>
+                {a.name}
+              </Link>
+            ))}
             <span className="ml-2 text-neutral-500">Period {from} to {to} (shared filters above)</span>
           </div>
           <ul className="mb-3 space-y-1 text-sm">
-            {periodBalances.map((p) => (
+            {orderedPeriodBalances.map((p) => (
               <li key={p.account.id}>
                 {p.account.name}: start {p.startBalanceCents === null ? "-" : formatMoney(p.startBalanceCents)} → end {p.endBalanceCents === null ? "-" : formatMoney(p.endBalanceCents)}
               </li>

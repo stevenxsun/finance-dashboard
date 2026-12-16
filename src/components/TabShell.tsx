@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import FiltersBar from "@/components/FiltersBar";
+import type { AccountOption } from "@/lib/account-options";
 import { buildTabHref } from "@/lib/shared-filters";
 
 export const TABS = [
@@ -19,7 +20,7 @@ export const TABS = [
  * switches. Hidden on Import/Settings (separate destinations) and on the
  * auth pages. Tab links carry the shared filters via buildTabHref.
  */
-export default function TabShell() {
+export default function TabShell({ accounts }: { accounts: AccountOption[] }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   // Optimistic active tab: highlight the clicked tab immediately instead of
@@ -52,7 +53,7 @@ export default function TabShell() {
           </Link>
         ))}
       </nav>
-      <FiltersBar />
+      <FiltersBar accounts={accounts} />
     </div>
   );
 }

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import type { AccountOption } from "@/lib/account-options";
 import { formatSigned } from "@/lib/format";
 
 interface PreviewRow {
@@ -29,7 +30,13 @@ interface Preview {
   summary: { parsed: number; newRows: number; duplicates: number };
 }
 
-export default function ImportClient({ categories }: { categories: string[] }) {
+export default function ImportClient({
+  categories,
+  accounts,
+}: {
+  categories: string[];
+  accounts: AccountOption[];
+}) {
   const router = useRouter();
   const [account, setAccount] = useState<string>("auto");
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -104,8 +111,9 @@ export default function ImportClient({ categories }: { categories: string[] }) {
           <span className="text-xs text-neutral-500">Account</span>
           <select value={account} onChange={(e) => setAccount(e.target.value)} className="rounded-md border border-neutral-300 px-2 py-1.5 dark:border-neutral-700 dark:bg-neutral-900">
             <option value="auto">Auto-detect</option>
-            <option value="offset">Hopkin Offset</option>
-            <option value="credit-card">ANZ Credit Card</option>
+            {accounts.map((a) => (
+              <option key={a.slug} value={a.slug}>{a.name}</option>
+            ))}
           </select>
         </label>
         <button disabled={busy} className="rounded-md bg-neutral-900 px-3 py-1.5 text-sm text-white disabled:opacity-50 dark:bg-white dark:text-neutral-900">

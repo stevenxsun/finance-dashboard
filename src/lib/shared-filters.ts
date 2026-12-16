@@ -10,6 +10,8 @@
  * state such as `q`, `category`, `type`, and `edited`.
  */
 
+import { isAccountSlug } from "./account-options";
+
 export const SHARED_FILTER_KEYS = ["from", "to", "account", "operating"] as const;
 
 export const FILTER_STORAGE_KEY = "fd-filters-v1";
@@ -22,7 +24,6 @@ export interface SharedFilters {
   operating?: boolean;
 }
 
-const ACCOUNT_SLUGS = new Set(["offset", "credit-card"]);
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 function dateOk(v: string | null | undefined): string | undefined {
@@ -37,7 +38,7 @@ export function normalizeSharedFilters(
   return {
     from: dateOk(get("from")),
     to: dateOk(get("to")),
-    account: accountRaw && ACCOUNT_SLUGS.has(accountRaw) ? accountRaw : undefined,
+    account: isAccountSlug(accountRaw) ? accountRaw : undefined,
     operating: get("operating") === "1" ? true : undefined,
   };
 }

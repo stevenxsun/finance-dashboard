@@ -74,6 +74,9 @@ export default async function TransactionsPage({
           </span>
         </div>
 
+        {/* Filter controls are keyed by their URL values so they remount and
+            reflect the URL after Reset / back-forward navigation instead of
+            keeping stale uncontrolled DOM state. */}
         <form method="get" action="/transactions" className="flex flex-wrap items-end gap-2 rounded-lg border border-neutral-200 p-3 text-sm dark:border-neutral-800">
           {filters.from && <input type="hidden" name="from" value={filters.from} />}
           {filters.to && <input type="hidden" name="to" value={filters.to} />}
@@ -82,11 +85,11 @@ export default async function TransactionsPage({
           {merchant && <input type="hidden" name="merchant" value={merchant} />}
           <label className="flex flex-col gap-1">
             <span className="text-xs text-neutral-500">Search</span>
-            <input name="q" defaultValue={search ?? ""} placeholder="Description or merchant" className="rounded-md border border-neutral-300 px-2 py-1.5 dark:border-neutral-700 dark:bg-neutral-900" />
+            <input name="q" defaultValue={search ?? ""} key={`q-${search ?? ""}`} placeholder="Description or merchant" className="rounded-md border border-neutral-300 px-2 py-1.5 dark:border-neutral-700 dark:bg-neutral-900" />
           </label>
           <label className="flex flex-col gap-1">
             <span className="text-xs text-neutral-500">Category</span>
-            <select name="category" defaultValue={categoryId ?? ""} className="rounded-md border border-neutral-300 px-2 py-1.5 dark:border-neutral-700 dark:bg-neutral-900">
+            <select name="category" defaultValue={categoryId ?? ""} key={`category-${categoryId ?? ""}`} className="rounded-md border border-neutral-300 px-2 py-1.5 dark:border-neutral-700 dark:bg-neutral-900">
               <option value="">All categories</option>
               {categories.map((c) => (
                 <option key={c.id} value={c.id}>{c.name}</option>
@@ -95,7 +98,7 @@ export default async function TransactionsPage({
           </label>
           <label className="flex flex-col gap-1">
             <span className="text-xs text-neutral-500">Flow</span>
-            <select name="flow" defaultValue={flowType ?? ""} className="rounded-md border border-neutral-300 px-2 py-1.5 dark:border-neutral-700 dark:bg-neutral-900">
+            <select name="flow" defaultValue={flowType ?? ""} key={`flow-${flowType ?? ""}`} className="rounded-md border border-neutral-300 px-2 py-1.5 dark:border-neutral-700 dark:bg-neutral-900">
               <option value="">All flows</option>
               {FLOW_TYPES.map((ft) => (
                 <option key={ft} value={ft}>{FLOW_TYPE_LABELS[ft]}</option>
@@ -104,14 +107,14 @@ export default async function TransactionsPage({
           </label>
           <label className="flex flex-col gap-1">
             <span className="text-xs text-neutral-500">Type</span>
-            <select name="type" defaultValue={typeParam ?? ""} className="rounded-md border border-neutral-300 px-2 py-1.5 dark:border-neutral-700 dark:bg-neutral-900">
+            <select name="type" defaultValue={typeParam ?? ""} key={`type-${typeParam ?? ""}`} className="rounded-md border border-neutral-300 px-2 py-1.5 dark:border-neutral-700 dark:bg-neutral-900">
               <option value="">Debit + credit</option>
               <option value="debit">Debit</option>
               <option value="credit">Credit</option>
             </select>
           </label>
           <label className="flex items-center gap-2 pb-2">
-            <input type="checkbox" name="edited" value="1" defaultChecked={editedOnly} />
+            <input type="checkbox" name="edited" value="1" defaultChecked={editedOnly} key={`edited-${editedOnly ? "1" : "0"}`} />
             <span className="text-xs">Edited only</span>
           </label>
           {merchant && <span className="pb-2 text-xs">Merchant: <strong>{merchant}</strong></span>}
