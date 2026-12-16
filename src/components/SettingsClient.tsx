@@ -11,6 +11,9 @@ export default function SettingsClient({ categories, rules }: { categories: Cate
   const [newCategory, setNewCategory] = useState("");
   const [renames, setRenames] = useState<Record<string, string>>({});
   const [resetText, setResetText] = useState("");
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -61,6 +64,25 @@ export default function SettingsClient({ categories, rules }: { categories: Cate
     }
     await call("/api/overrides/import", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }, "Overrides imported.");
     e.target.value = "";
+  }
+
+  async function changePassword(e: React.FormEvent) {
+    e.preventDefault();
+    if (
+      await call(
+        "/api/settings/change-password",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ currentPassword, newPassword, confirmPassword }),
+        },
+        "Password updated. Use the new password next time you sign in.",
+      )
+    ) {
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+    }
   }
 
   async function resetEdits(e: React.FormEvent) {
@@ -126,6 +148,26 @@ export default function SettingsClient({ categories, rules }: { categories: Cate
           </label>
         </div>
         <p className="mt-2 text-xs text-neutral-500">The export contains custom categories, your manual merchant rules and single-transaction overrides (matched by source hash).</p>
+      </section>
+
+      <section className="rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
+        <h2 className="mb-2 font-semibold">Change password</h2>
+        <form onSubmit={changePassword} className="max-w-sm space-y-3">
+          <label className="block">
+            <span className="text-sm">Current password</span>
+            <input type="password" required autoComplete="current-password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} className="mt-1 w-full rounded-md border border-neutral-300 px-3 py-2 text-sm dark:border-neutral-700 dark:bg-neutral-900" />
+          </label>
+          <label className="block">
+            <span className="text-sm">New password</span>
+            <input type="password" required autoComplete="new-password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className="mt-1 w-full rounded-md border border-neutral-300 px-3 py-2 text-sm dark:border-neutral-700 dark:bg-neutral-900" />
+          </label>
+          <label className="block">
+            <span className="text-sm">Confirm new password</span>
+            <input type="password" required autoComplete="new-password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} className="mt-1 w-full rounded-md border border-neutral-300 px-3 py-2 text-sm dark:border-neutral-700 dark:bg-neutral-900" />
+          </label>
+          <button disabled={busy} className="rounded-md bg-neutral-900 px-3 py-1.5 text-sm text-white disabled:opacity-50 dark:bg-white dark:text-neutral-900">Update password</button>
+        </form>
+        <p className="mt-2 text-xs text-neutral-500">At least 12 characters. The new password is stored (hashed) in the database and takes precedence over the ADMIN_PASSWORD_HASH environment variable. Your current session stays signed in.</p>
       </section>
 
       <section className="rounded-lg border border-red-300 p-4 dark:border-red-900">

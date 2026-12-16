@@ -8,6 +8,7 @@ import {
   sessionCookieOptions,
   verifyCredentials,
 } from "@/lib/auth";
+import { getEffectivePasswordHash } from "@/lib/credentials";
 
 const schema = z.object({ email: z.string().email(), password: z.string().min(1).max(500) });
 
@@ -18,9 +19,15 @@ export async function POST(request: NextRequest) {
   }
   const parsed = schema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Invalid login details" }, { status: 400 });
-  if (!process.env.ADMIN_EMAIL || !process.env.ADMIN_PASSWORD_HASH || !process.env.AUTH_SECRET) {
+  if (!process.env.ADMIN_EMAIL || !process.env.AUTH_SECRET) {
     return NextResponse.json(
-      { error: "Login is not configured yet. Set ADMIN_EMAIL, ADMIN_PASSWORD_HASH and AUTH_SECRET (see README.md)." },
+      { error: "Login is not configured yet. Set ADMIN_EMAIL and AUTH_SECRET (see README.md)." },
+      { status: 503 },
+    );
+  }
+  if (!(await getEffectivePasswordHash())) {
+    return NextResponse.json(
+      { error: "No admin password is set yet. Complete first-run setup at /setup." },
       { status: 503 },
     );
   }

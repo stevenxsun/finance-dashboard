@@ -1,5 +1,6 @@
 import { SignJWT, jwtVerify } from "jose";
 import bcrypt from "bcryptjs";
+import { getEffectivePasswordHash } from "./credentials";
 
 export const SESSION_COOKIE = "fd_session";
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
@@ -38,17 +39,23 @@ export function sessionCookieOptions() {
   };
 }
 
-/** Verify single-admin credentials against ADMIN_EMAIL / ADMIN_PASSWORD_HASH. */
+/**
+ * Verify single-admin credentials: email against ADMIN_EMAIL, password
+ * against the effective hash (DB row first, ADMIN_PASSWORD_HASH fallback).
+ */
 export async function verifyCredentials(email: string, password: string): Promise<boolean> {
   const adminEmail = process.env.ADMIN_EMAIL;
-  const adminHash = process.env.ADMIN_PASSWORD_HASH;
-  if (!adminEmail || !adminHash) return false;
+  const effectiveHash = await getEffectivePasswordHash();
+  if (!adminEmail || !effectiveHash) {
+    await bcrypt.compare(password, "$2a$10$invalidinvalidinvalidinvalidinvalidinvalidinvalidinv");
+    return false;
+  }
   if (email.trim().toLowerCase() !== adminEmail.trim().toLowerCase()) {
     // Still run a compare to keep timing uniform.
     await bcrypt.compare(password, "$2a$10$invalidinvalidinvalidinvalidinvalidinvalidinvalidinv");
     return false;
   }
-  return bcrypt.compare(password, adminHash);
+  return bcrypt.compare(password, effectiveHash);
 }
 
 // Basic in-memory login rate limiting (per server instance).

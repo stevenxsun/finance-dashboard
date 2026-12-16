@@ -8,6 +8,13 @@
       "when": 1797337700682,
       "tag": "0000_brief_reavers",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797382681948,
+      "tag": "0001_friendly_george_stacy",
+      "breakpoints": true
     }
   ]
 }

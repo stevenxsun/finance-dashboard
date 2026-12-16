@@ -17,10 +17,14 @@ browser localStorage.
 - **Database:** Neon Postgres via Drizzle ORM (`@neondatabase/serverless` +
   `drizzle-orm/neon-http`). Amounts are stored as integer cents. Migrations
   are generated with drizzle-kit (`drizzle/`).
-- **Auth:** single-admin credentials login. `ADMIN_EMAIL` +
-  `ADMIN_PASSWORD_HASH` (bcrypt) checked server-side; a signed JWT session
+- **Auth:** single-admin credentials login. The password is set on the
+  first-run `/setup` page and stored as a bcrypt hash in the
+  `admin_credentials` table (changeable later in Settings);
+  `ADMIN_PASSWORD_HASH` remains an optional env fallback. `ADMIN_EMAIL`
+  plus the effective hash are checked server-side; a signed JWT session
   cookie (jose, httpOnly) is verified by middleware on every route except
-  `/login`. There is no public access to any data page or API.
+  `/login` and the self-guarding `/setup`. There is no public access to
+  any data page or API.
 - **Holistic rules:** `Card Repayment (Internal)` is excluded from income and
   spend; `Refunds & Credits` credits offset spend; debits are spend; other
   credits are income. "Operating cashflow only" additionally excludes
@@ -54,12 +58,36 @@ npm run dev                  # http://localhost:3000
 | --- | --- |
 | `DATABASE_URL` | Neon Postgres connection string (`...?sslmode=require`) |
 | `ADMIN_EMAIL` | The one login email |
-| `ADMIN_PASSWORD_HASH` | bcrypt hash — generate with `npm run hash-password` |
+| `ADMIN_PASSWORD_HASH` | Optional. Break-glass fallback hash — normally leave unset and set the password on the `/setup` page. Generate with `npm run hash-password` if needed |
 | `AUTH_SECRET` | Random 32+ char secret for signing session cookies |
 | `SEED_FINANCE_DATA_PATH` | Optional path to `finance_data.js` for `npm run seed` |
 
 `npm run build` succeeds without `DATABASE_URL` set; data pages show a
 friendly setup message at runtime until the database is configured.
+
+### First-run setup and password reset
+
+With `DATABASE_URL`, `ADMIN_EMAIL` and `AUTH_SECRET` set and migrations
+applied, open the app: `/login` redirects to `/setup`, where you choose
+the admin password (12+ characters). It is hashed (bcrypt, cost 12) and
+stored in the `admin_credentials` table, and you are signed in straight
+away. Change it any time in **Settings → Change password**.
+
+The effective password hash is resolved DB-first: an `admin_credentials`
+row wins over `ADMIN_PASSWORD_HASH`, which acts only as a fallback when
+no DB row exists.
+
+**Locked out / forgot the password?** In the Neon SQL editor run:
+
+```sql
+DELETE FROM admin_credentials;
+```
+
+With no DB row and no `ADMIN_PASSWORD_HASH` env var set, `/setup`
+becomes available again so you can choose a new password. Alternatively,
+set `ADMIN_PASSWORD_HASH` (generate one with `npm run hash-password`)
+as a break-glass login while no DB row exists, then change the password
+in Settings to store it in the DB.
 
 ### Neon setup
 
@@ -78,7 +106,8 @@ merchant's most common category.
 2. In Vercel, **Add New → Project** and import the GitHub repo. Framework
    preset: Next.js (auto-detected). No build settings need changing.
 3. Add environment variables (Project → Settings → Environment Variables):
-   `DATABASE_URL`, `ADMIN_EMAIL`, `ADMIN_PASSWORD_HASH`, `AUTH_SECRET`.
+   `DATABASE_URL`, `ADMIN_EMAIL`, `AUTH_SECRET`
+   (`ADMIN_PASSWORD_HASH` is optional — see first-run setup below).
    - Neon option A (integration): use Vercel's Neon integration
      (Storage → Connect Database → Neon) — it provisions/links a Neon
      database and injects `DATABASE_URL` automatically.
@@ -90,7 +119,9 @@ merchant's most common category.
    DATABASE_URL="<production connection string>" npm run db:migrate
    DATABASE_URL="<production connection string>" npm run seed
    ```
-5. Open the deployment URL and sign in with `ADMIN_EMAIL` and your password.
+5. Open the deployment URL: you are redirected to `/setup` to choose the
+   admin password, then signed in. Later visits sign in with
+   `ADMIN_EMAIL` and that password.
 
 Recommended extra hardening in Vercel: enable Deployment Protection
 (Project → Settings → Deployment Protection) so preview/production URLs also
@@ -127,6 +158,7 @@ flagged).
 - Export/import a JSON backup of your category edits (custom categories,
   manual merchant rules, single overrides).
 - Reset all edits back to original categories (requires typing `RESET`).
+- Change the admin password (current password required).
 - Database status: row counts and date coverage per account.
 
 ## Tests
@@ -142,9 +174,12 @@ npm run build   # production build; works without DATABASE_URL
   the seed payload, `.env` files or connection strings. `.gitignore`
   excludes `*.csv`, `*.pdf`, `finance_data.js`, `source/` and `.env*`.
 - All pages and APIs require the admin session; API routes return 401 when
-  unauthenticated. Login attempts are rate-limited.
+  unauthenticated. Login, setup and change-password attempts are
+  rate-limited. `/setup` refuses to run once a password exists.
 - Session cookies are httpOnly, SameSite=Lax, and Secure in production.
-- Passwords are only ever stored as a bcrypt hash in an environment
-  variable; generate it locally with `npm run hash-password`.
+- Passwords are only ever stored as a bcrypt hash — in the
+  `admin_credentials` table, or optionally in the `ADMIN_PASSWORD_HASH`
+  environment variable as a break-glass fallback (generate one locally
+  with `npm run hash-password`).
 - Account labels in the UI are masked ("Hopkin Offset", "ANZ Credit Card") —
   no account numbers are stored in code.

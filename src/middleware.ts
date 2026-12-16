@@ -17,7 +17,14 @@ async function isAuthenticated(request: NextRequest): Promise<boolean> {
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  if (pathname === "/login" || pathname.startsWith("/api/auth/")) {
+  if (
+    pathname === "/login" ||
+    pathname.startsWith("/api/auth/") ||
+    pathname === "/setup" ||
+    pathname === "/api/setup"
+  ) {
+    // /setup and /api/setup self-guard: the page redirects away and the API
+    // refuses once a password exists (see src/app/setup/page.tsx).
     return NextResponse.next();
   }
   if (await isAuthenticated(request)) return NextResponse.next();

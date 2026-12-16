@@ -114,6 +114,12 @@ export const categoryEdits = pgTable(
   (t) => [index("category_edits_created_idx").on(t.createdAt), index("category_edits_group_idx").on(t.groupId)],
 );
 
+export const adminCredentials = pgTable("admin_credentials", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  passwordHash: text("password_hash").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export type Account = typeof accounts.$inferSelect;
 export type Category = typeof categories.$inferSelect;
 export type Transaction = typeof transactions.$inferSelect;
