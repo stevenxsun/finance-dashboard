@@ -1,6 +1,5 @@
 import Link from "next/link";
 import DbError from "@/components/DbError";
-import FiltersBar from "@/components/FiltersBar";
 import { TrendLine } from "@/components/Charts";
 import { DatabaseNotConfiguredError } from "@/lib/db/client";
 import { parseFilters } from "@/lib/filter-params";
@@ -38,7 +37,6 @@ export default async function TrendsPage({
     return (
       <div className="space-y-6">
         <h1 className="text-2xl font-semibold">Category &amp; merchant trends</h1>
-        <FiltersBar base="/trends" values={filters} />
         <section className="rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <h2 className="font-semibold">Monthly trend</h2>

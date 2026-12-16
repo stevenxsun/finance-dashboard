@@ -1,5 +1,7 @@
+import Link from "next/link";
 import DbError from "@/components/DbError";
 import { DatabaseNotConfiguredError } from "@/lib/db/client";
+import { parseFilters } from "@/lib/filter-params";
 import { formatMoney } from "@/lib/format";
 import { getLatestBalances, getPeriodBalances, getYearMatrix, listTransactions } from "@/lib/queries";
 
@@ -11,13 +13,30 @@ export default async function AccountsPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const params = await searchParams;
-  const get = (k: string) => {
-    const v = params[k];
-    return Array.isArray(v) ? v[0] : v;
+  const filters = parseFilters(params);
+  // The ledger shows one account at a time (page-specific `ledger` param).
+  // It follows a specific shared account selection, otherwise defaults to
+  // the offset account. Period defaults to full history.
+  const ledgerParam = Array.isArray(params.ledger) ? params.ledger[0] : params.ledger;
+  const account =
+    ledgerParam === "credit-card" || ledgerParam === "offset"
+      ? ledgerParam
+      : filters.account === "credit-card"
+        ? "credit-card"
+        : "offset";
+  const from = filters.from ?? "2019-01-01";
+  const to = filters.to ?? "2026-12-31";
+  const ledgerHref = (slug: string) => {
+    const s = new URLSearchParams();
+    if (filters.from) s.set("from", filters.from);
+    if (filters.to) s.set("to", filters.to);
+    if (filters.account !== "all") s.set("account", filters.account);
+    if (filters.operating) s.set("operating", "1");
+    s.set("ledger", slug);
+    return `/accounts?${s.toString()}`;
   };
-  const account = get("account") ?? "offset";
-  const from = get("from") ?? "2019-01-01";
-  const to = get("to") ?? "2026-12-31";
+  const ledgerPill = (active: boolean) =>
+    `rounded-full border px-2.5 py-1 text-xs ${active ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900" : "border-neutral-300 dark:border-neutral-700"}`;
   try {
     const [balances, matrix, periodBalances, ledger] = await Promise.all([
       getLatestBalances(),
@@ -74,21 +93,12 @@ export default async function AccountsPage({
         </section>
         <section className="rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
           <h2 className="mb-2 font-semibold">Period balances &amp; ledger</h2>
-          <form method="get" action="/accounts" className="mb-3 flex flex-wrap items-end gap-2 text-sm">
-            <label className="flex flex-col gap-1"><span className="text-xs text-neutral-500">Account</span>
-              <select name="account" defaultValue={account} className="rounded-md border border-neutral-300 px-2 py-1.5 dark:border-neutral-700 dark:bg-neutral-900">
-                <option value="offset">Hopkin Offset</option>
-                <option value="credit-card">ANZ Credit Card</option>
-              </select>
-            </label>
-            <label className="flex flex-col gap-1"><span className="text-xs text-neutral-500">From</span>
-              <input type="date" name="from" defaultValue={from} className="rounded-md border border-neutral-300 px-2 py-1.5 dark:border-neutral-700 dark:bg-neutral-900" />
-            </label>
-            <label className="flex flex-col gap-1"><span className="text-xs text-neutral-500">To</span>
-              <input type="date" name="to" defaultValue={to} className="rounded-md border border-neutral-300 px-2 py-1.5 dark:border-neutral-700 dark:bg-neutral-900" />
-            </label>
-            <button className="rounded-md bg-neutral-900 px-3 py-1.5 text-white dark:bg-white dark:text-neutral-900">Apply</button>
-          </form>
+          <div className="mb-3 flex flex-wrap items-center gap-1.5 text-xs">
+            <span className="mr-1 text-neutral-500">Ledger account:</span>
+            <Link className={ledgerPill(account === "offset")} href={ledgerHref("offset")}>Hopkin Offset</Link>
+            <Link className={ledgerPill(account === "credit-card")} href={ledgerHref("credit-card")}>ANZ Credit Card</Link>
+            <span className="ml-2 text-neutral-500">Period {from} to {to} (shared filters above)</span>
+          </div>
           <ul className="mb-3 space-y-1 text-sm">
             {periodBalances.map((p) => (
               <li key={p.account.id}>

@@ -1,6 +1,5 @@
 import Link from "next/link";
 import DbError from "@/components/DbError";
-import FiltersBar from "@/components/FiltersBar";
 import CategoryEditor from "@/components/CategoryEditor";
 import UndoButton from "@/components/UndoButton";
 import { DatabaseNotConfiguredError } from "@/lib/db/client";
@@ -68,12 +67,13 @@ export default async function TransactionsPage({
             <a href={exportHref} className="rounded-md border border-neutral-300 px-3 py-1.5 text-sm dark:border-neutral-700">Export CSV</a>
           </span>
         </div>
-        <FiltersBar base="/transactions" values={filters} />
+
         <form method="get" action="/transactions" className="flex flex-wrap items-end gap-2 rounded-lg border border-neutral-200 p-3 text-sm dark:border-neutral-800">
           {filters.from && <input type="hidden" name="from" value={filters.from} />}
           {filters.to && <input type="hidden" name="to" value={filters.to} />}
           <input type="hidden" name="account" value={filters.account} />
           {filters.operating && <input type="hidden" name="operating" value="1" />}
+          {merchant && <input type="hidden" name="merchant" value={merchant} />}
           <label className="flex flex-col gap-1">
             <span className="text-xs text-neutral-500">Search</span>
             <input name="q" defaultValue={search ?? ""} placeholder="Description or merchant" className="rounded-md border border-neutral-300 px-2 py-1.5 dark:border-neutral-700 dark:bg-neutral-900" />

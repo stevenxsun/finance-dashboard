@@ -1,5 +1,4 @@
 import DbError from "@/components/DbError";
-import FiltersBar from "@/components/FiltersBar";
 import { CategoryPie, MonthlyChart } from "@/components/Charts";
 import { DatabaseNotConfiguredError } from "@/lib/db/client";
 import { parseFilters } from "@/lib/filter-params";
@@ -36,7 +35,6 @@ export default async function OverviewPage({
     return (
       <div className="space-y-6">
         <h1 className="text-2xl font-semibold">Overview</h1>
-        <FiltersBar base="/" values={filters} />
         <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
           <Kpi label="Income" cents={kpis.incomeCents} />
           <Kpi label="Spend (net of refunds)" cents={kpis.spendNetCents} hint={`Gross ${formatMoney(kpis.spendGrossCents)} · refunds ${formatMoney(kpis.refundsCents)}`} />

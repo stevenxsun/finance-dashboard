@@ -1,0 +1,182 @@
+import { describe, expect, it } from "vitest";
+import {
+  applySharedFilterChange,
+  buildTabHref,
+  extractSharedFilters,
+  hasSharedParams,
+  mergeForRestore,
+  parseStoredFilters,
+  serializeSharedFilters,
+  sharedFiltersStorageValue,
+  stripSharedFilters,
+} from "@/lib/shared-filters";
+
+const params = (qs: string) => new URLSearchParams(qs);
+
+describe("extractSharedFilters", () => {
+  it("extracts period, account and operating mode", () => {
+    expect(extractSharedFilters(params("from=2025-01-01&to=2025-12-31&account=offset&operating=1"))).toEqual({
+      from: "2025-01-01",
+      to: "2025-12-31",
+      account: "offset",
+      operating: true,
+    });
+  });
+
+  it("treats account=all and operating off as defaults", () => {
+    expect(extractSharedFilters(params("account=all"))).toEqual({
+      from: undefined,
+      to: undefined,
+      account: undefined,
+      operating: undefined,
+    });
+  });
+
+  it("drops invalid dates and unknown accounts", () => {
+    expect(extractSharedFilters(params("from=not-a-date&to=2025-13-99x&account=joint"))).toEqual({
+      from: undefined,
+      to: undefined,
+      account: undefined,
+      operating: undefined,
+    });
+  });
+});
+
+describe("buildTabHref", () => {
+  it("preserves shared params across tabs", () => {
+    const current = params("from=2025-01-01&to=2025-12-31&account=credit-card&operating=1");
+    expect(buildTabHref("/trends", current)).toBe(
+      "/trends?from=2025-01-01&to=2025-12-31&account=credit-card&operating=1",
+    );
+    expect(buildTabHref("/", current)).toBe("/?from=2025-01-01&to=2025-12-31&account=credit-card&operating=1");
+  });
+
+  it("drops page-specific params like pagination and search", () => {
+    const current = params("account=offset&page=3&q=coffee&category=abc&edited=1&merchant=Woolworths");
+    expect(buildTabHref("/accounts", current)).toBe("/accounts?account=offset");
+  });
+
+  it("returns the bare path when no shared filters are set", () => {
+    expect(buildTabHref("/transactions", params("page=2"))).toBe("/transactions");
+    expect(buildTabHref("/transactions", params("account=all"))).toBe("/transactions");
+  });
+});
+
+describe("mergeForRestore", () => {
+  const stored = { from: "2024-01-01", to: "2024-12-31", account: "offset", operating: true };
+
+  it("URL wins: returns null when the URL already carries shared params", () => {
+    expect(mergeForRestore(params("from=2026-01-01"), stored)).toBeNull();
+    expect(mergeForRestore(params("account=all"), stored)).toBeNull();
+    expect(mergeForRestore(params("operating=1"), stored)).toBeNull();
+  });
+
+  it("applies stored filters when the URL has none", () => {
+    const merged = mergeForRestore(params(""), stored);
+    expect(merged?.toString()).toBe("from=2024-01-01&to=2024-12-31&account=offset&operating=1");
+  });
+
+  it("preserves page-specific params already in the URL", () => {
+    const merged = mergeForRestore(params("q=rent&page=2"), stored);
+    expect(merged?.get("q")).toBe("rent");
+    expect(merged?.get("page")).toBe("2");
+    expect(merged?.get("account")).toBe("offset");
+  });
+
+  it("returns null when nothing is stored", () => {
+    expect(mergeForRestore(params(""), null)).toBeNull();
+    expect(mergeForRestore(params(""), {})).toBeNull();
+  });
+});
+
+describe("applySharedFilterChange", () => {
+  it("changes period while preserving page-specific params and resetting pagination", () => {
+    const next = applySharedFilterChange(params("q=rent&category=abc&page=3&account=offset"), {
+      from: "2025-01-01",
+      to: "2025-12-31",
+    });
+    expect(next.get("from")).toBe("2025-01-01");
+    expect(next.get("to")).toBe("2025-12-31");
+    expect(next.get("q")).toBe("rent");
+    expect(next.get("category")).toBe("abc");
+    expect(next.get("page")).toBeNull();
+    expect(next.get("account")).toBe("offset");
+  });
+
+  it("clears the period for All time but keeps an explicit account key", () => {
+    const next = applySharedFilterChange(params("from=2025-01-01&to=2025-12-31"), { from: null, to: null });
+    expect(next.get("from")).toBeNull();
+    expect(next.get("to")).toBeNull();
+    expect(next.get("account")).toBe("all");
+    expect(hasSharedParams(next)).toBe(true);
+  });
+
+  it("writes account=all explicitly so restore cannot fight the choice", () => {
+    const next = applySharedFilterChange(params("account=offset&operating=1"), {
+      account: "all",
+      operating: false,
+    });
+    expect(next.get("account")).toBe("all");
+    expect(next.get("operating")).toBeNull();
+    expect(extractSharedFilters(next)).toEqual({
+      from: undefined,
+      to: undefined,
+      account: undefined,
+      operating: undefined,
+    });
+  });
+
+  it("leaves unmentioned shared filters unchanged", () => {
+    const next = applySharedFilterChange(params("from=2024-01-01&account=credit-card&operating=1"), {
+      account: "offset",
+    });
+    expect(next.get("from")).toBe("2024-01-01");
+    expect(next.get("operating")).toBe("1");
+    expect(next.get("account")).toBe("offset");
+  });
+});
+
+describe("stripSharedFilters", () => {
+  it("removes shared filters and pagination, keeps page-specific params", () => {
+    const next = stripSharedFilters(params("from=2025-01-01&account=offset&operating=1&q=rent&page=2"));
+    expect(next.toString()).toBe("q=rent");
+  });
+
+  it("leaves no shared keys, so a cleared storage cannot restore them", () => {
+    const next = stripSharedFilters(params("account=all&to=2025-12-31"));
+    expect(hasSharedParams(next)).toBe(false);
+  });
+});
+
+describe("storage roundtrip", () => {
+  it("serialises and parses back", () => {
+    const value = sharedFiltersStorageValue({ from: "2025-01-01", account: "credit-card", operating: true });
+    expect(parseStoredFilters(value)).toEqual({
+      from: "2025-01-01",
+      to: undefined,
+      account: "credit-card",
+      operating: true,
+    });
+  });
+
+  it("empty filters clear the storage entry (reset)", () => {
+    expect(sharedFiltersStorageValue({})).toBeNull();
+    expect(sharedFiltersStorageValue(extractSharedFilters(params("account=all")))).toBeNull();
+  });
+
+  it("rejects invalid stored payloads", () => {
+    expect(parseStoredFilters(null)).toBeNull();
+    expect(parseStoredFilters("not json")).toBeNull();
+    expect(parseStoredFilters(JSON.stringify({ account: "joint", from: "nope" }))).toBeNull();
+  });
+
+  it("serializeSharedFilters omits defaults", () => {
+    expect(serializeSharedFilters({ account: "offset" })).toEqual({ account: "offset" });
+    expect(serializeSharedFilters({})).toEqual({});
+  });
+
+  it("hasSharedParams detects raw key presence", () => {
+    expect(hasSharedParams(params("account=all"))).toBe(true);
+    expect(hasSharedParams(params("page=1"))).toBe(false);
+  });
+});

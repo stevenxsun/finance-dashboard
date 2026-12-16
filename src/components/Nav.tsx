@@ -1,21 +1,26 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { buildTabHref } from "@/lib/shared-filters";
 
 const LINKS = [
-  { href: "/", label: "Overview" },
-  { href: "/trends", label: "Trends" },
-  { href: "/transactions", label: "Transactions" },
-  { href: "/accounts", label: "Accounts" },
   { href: "/import", label: "Import" },
   { href: "/settings", label: "Settings" },
 ];
 
+/**
+ * App header: title, the non-tab destinations (Import, Settings) and
+ * logout. The four main views live in the TabShell below. Links carry the
+ * shared filters so returning to a tab keeps them applied.
+ */
 export default function Nav() {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const router = useRouter();
-  if (pathname === "/login") return null;
+  if (pathname === "/login" || pathname === "/setup") return null;
+
+  const currentParams = new URLSearchParams(searchParams.toString());
 
   async function logout() {
     await fetch("/api/auth/logout", { method: "POST" });
@@ -31,7 +36,7 @@ export default function Nav() {
           {LINKS.map((link) => (
             <Link
               key={link.href}
-              href={link.href}
+              href={buildTabHref(link.href, currentParams)}
               className={`rounded-md px-3 py-1.5 text-sm ${
                 pathname === link.href
                   ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900"

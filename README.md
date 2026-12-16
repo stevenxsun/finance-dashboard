@@ -35,6 +35,14 @@ browser localStorage.
   single-overridden ones, and upsert a `merchant_rules` entry used to
   auto-categorise future imports. "Undo last edit" reverses the newest edit
   group.
+- **Tabbed shell & shared filters:** Overview, Trends, Transactions and
+  Accounts are tabs of one screen. The shared filters (period `from`/`to`,
+  `account`, operating mode `operating=1`) live in the URL, are edited in
+  the filter bar mounted once in the layout's tab shell, carry across tab
+  switches, and are mirrored to localStorage (`fd-filters-v1`) so they
+  survive reloads — URL params always win over the stored copy. "Reset
+  filters" clears both. Page-specific params (search, category, ledger
+  account, pagination) stay within their tab.
 - **Dedupe:** each transaction has a deterministic `source_hash`
   (sha256 of account, date, amount, direction, normalized description,
   balance and an occurrence index within the source file), so re-seeding or
