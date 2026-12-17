@@ -27,15 +27,20 @@ browser localStorage.
   any data page or API.
 - **Flow types:** every category has a `flow_type` roll-up — `earned_income`
   (salary and other earned credits, net), `living_expense` (family-life
-  spend, net of refund credits), `non_operating` (credits/debts that are
-  neither income nor expenses: investment and family transfers, loan
-  drawdowns/repayments) and `internal` (card repayments, excluded
-  everywhere). The Overview shows the three blocks separately with
-  operating surplus (earned − living) and savings rate; "Operating only"
-  (`operating=1`) restricts views to earned + living. Flow types are
-  editable per category in Settings; individual items are fixed by
-  re-categorising them. Defaults come from the name mapping in
-  `src/lib/flow-types.ts` (unknowns default to living expense).
+  spend, net of refund credits), `mortgage` (mortgage/loan repayments, net
+  out — tracked separately, excluded from operating surplus),
+  `non_operating` (credits/debts that are neither income nor expenses:
+  investment and family transfers, loan drawdowns) and `internal` (card
+  repayments, excluded everywhere). The Overview shows the four blocks
+  separately with operating surplus (earned − living) and savings rate;
+  "Operating only" (`operating=1`) restricts views to earned + living.
+  The Overview chart plots one line per flow (non-operating off by
+  default; toggles persist in the `series` URL param) with granularity
+  scaled to the period (yearly over 36 months, monthly from 3 months,
+  weekly below that). Flow types are editable per category in Settings;
+  individual items are fixed by re-categorising them. Defaults come from
+  the name mapping in `src/lib/flow-types.ts` (unknowns default to living
+  expense).
 - **Category edits:** every change writes a `category_edits` audit row.
   Single-transaction edits set `has_single_override`; merchant-scope edits
   update all of that merchant's transactions on the account except

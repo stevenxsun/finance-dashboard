@@ -4,7 +4,13 @@ import CategoryEditor from "@/components/CategoryEditor";
 import UndoButton from "@/components/UndoButton";
 import { DatabaseNotConfiguredError } from "@/lib/db/client";
 import { parseFilters } from "@/lib/filter-params";
-import { FLOW_TYPES, FLOW_TYPE_LABELS, FLOW_TYPE_SHORT_LABELS, parseFlowTypeParam } from "@/lib/flow-types";
+import {
+  FLOW_TYPES,
+  FLOW_TYPE_BADGE_CLASSES,
+  FLOW_TYPE_LABELS,
+  FLOW_TYPE_SHORT_LABELS,
+  parseFlowTypeParam,
+} from "@/lib/flow-types";
 import { formatSigned } from "@/lib/format";
 import { listCategories, listTransactions } from "@/lib/queries";
 
@@ -137,7 +143,7 @@ export default async function TransactionsPage({
                     {r.description}
                     <span className="block text-xs text-neutral-500">
                       {r.merchant}{r.hasSingleOverride ? " · single override" : ""}{" "}
-                      <span className="rounded-full border border-neutral-300 px-1.5 py-0.5 text-[10px] dark:border-neutral-700">
+                      <span className={`rounded-full border px-1.5 py-0.5 text-[10px] ${FLOW_TYPE_BADGE_CLASSES[r.flowType]}`}>
                         {FLOW_TYPE_SHORT_LABELS[r.flowType]}
                       </span>
                     </span>

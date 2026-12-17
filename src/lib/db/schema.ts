@@ -26,7 +26,7 @@ export const categories = pgTable("categories", {
   isCustom: boolean("is_custom").notNull().default(false),
   // Roll-up dimension: how this category counts (see src/lib/flow-types.ts).
   flowType: text("flow_type", {
-    enum: ["earned_income", "living_expense", "non_operating", "internal"],
+    enum: ["earned_income", "living_expense", "mortgage", "non_operating", "internal"],
   })
     .notNull()
     .default("living_expense"),

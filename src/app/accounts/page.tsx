@@ -91,14 +91,14 @@ export default async function AccountsPage({
           ))}
         </div>
         <section className="rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
-          <h2 className="mb-2 font-semibold">Year-over-year (earned / living / non-op net / net)</h2>
+          <h2 className="mb-2 font-semibold">Year-over-year (earned / living / mortgage / non-op net / net)</h2>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-left text-neutral-500">
                   <th className="py-1" rowSpan={2}>Year</th>
                   {accountOptions.map((a) => (
-                    <th key={a.slug} colSpan={4} className="max-w-40 truncate px-2" title={a.name}>
+                    <th key={a.slug} colSpan={5} className="max-w-40 truncate px-2" title={a.name}>
                       {a.name}
                     </th>
                   ))}
@@ -109,6 +109,7 @@ export default async function AccountsPage({
                     <Fragment key={a.slug}>
                       <th className="px-2 font-normal">Earned</th>
                       <th className="px-2 font-normal">Living</th>
+                      <th className="px-2 font-normal">Mortgage</th>
                       <th className="px-2 font-normal">Non-op</th>
                       <th className="px-2 font-normal">Net</th>
                     </Fragment>
@@ -130,6 +131,7 @@ export default async function AccountsPage({
                           <Fragment key={a.slug}>
                             <td className="px-2">{formatMoney(c?.earnedCents ?? 0)}</td>
                             <td className="px-2">{formatMoney(c?.livingCents ?? 0)}</td>
+                            <td className="px-2">{formatMoney(c?.mortgageCents ?? 0)}</td>
                             <td className="px-2">{formatMoney(c?.nonOperatingNetCents ?? 0)}</td>
                             <td className="px-2">{formatMoney(c?.netCents ?? 0)}</td>
                           </Fragment>
@@ -142,7 +144,7 @@ export default async function AccountsPage({
               </tbody>
             </table>
           </div>
-          <p className="mt-2 text-xs text-neutral-500">Net = earned − living + non-operating net. Internal card repayments are excluded.</p>
+          <p className="mt-2 text-xs text-neutral-500">Net = earned − living − mortgage + non-operating net. Internal card repayments are excluded.</p>
         </section>
         <section className="rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
           <h2 className="mb-2 font-semibold">Period balances &amp; ledger</h2>

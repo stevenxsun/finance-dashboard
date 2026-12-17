@@ -20,7 +20,7 @@ const EXPECTED_MAPPING: Record<string, FlowType> = {
   "Shopping & Home": "living_expense",
   "Transport, Fuel & Auto": "living_expense",
   "Insurance, Tax & Charity": "living_expense",
-  "Mortgage & Loan Payments": "non_operating",
+  "Mortgage & Loan Payments": "mortgage",
   "Education & Kids": "living_expense",
   "Health & Medical": "living_expense",
   "Card Repayment (Internal)": "internal",
@@ -47,15 +47,25 @@ describe("defaultFlowTypeForCategoryName", () => {
     expect(defaultFlowTypeForCategoryName("Brokerage Transfer")).toBe("non_operating");
     expect(defaultFlowTypeForCategoryName("Dividend Income")).toBe("earned_income");
   });
+
+  it("maps mortgage/loan-payment names to mortgage, drawdowns stay non-operating", () => {
+    expect(defaultFlowTypeForCategoryName("Home Loan Payments")).toBe("mortgage");
+    expect(defaultFlowTypeForCategoryName("Loan Payments")).toBe("mortgage");
+    expect(defaultFlowTypeForCategoryName("Mortgage Interest")).toBe("mortgage");
+    expect(defaultFlowTypeForCategoryName("Internal & Loan Drawdowns")).toBe("non_operating");
+    expect(defaultFlowTypeForCategoryName("Groceries & Supermarkets")).toBe("living_expense");
+  });
 });
 
 describe("summarizeFlows", () => {
-  it("separates earned, living, non-operating and internal in both directions", () => {
+  it("separates earned, living, mortgage, non-operating and internal in both directions", () => {
     const s = summarizeFlows([
       { flowType: "earned_income", isDebit: false, amountCents: 100000 },
       { flowType: "earned_income", isDebit: true, amountCents: 5000 },
       { flowType: "living_expense", isDebit: true, amountCents: 30000 },
       { flowType: "living_expense", isDebit: false, amountCents: 2000 },
+      { flowType: "mortgage", isDebit: true, amountCents: 40000 },
+      { flowType: "mortgage", isDebit: false, amountCents: 3000 },
       { flowType: "non_operating", isDebit: false, amountCents: 50000 },
       { flowType: "non_operating", isDebit: true, amountCents: 70000 },
       { flowType: "internal", isDebit: true, amountCents: 12000 },
@@ -63,13 +73,27 @@ describe("summarizeFlows", () => {
     ]);
     expect(s.earned.netCents).toBe(95000);
     expect(s.living.netCents).toBe(28000);
+    // Mortgage nets like living (debits − credits) but stays out of the
+    // operating surplus and out of non-operating.
+    expect(s.mortgage.debitsCents).toBe(40000);
+    expect(s.mortgage.creditsCents).toBe(3000);
+    expect(s.mortgage.netCents).toBe(37000);
+    expect(s.mortgage.count).toBe(2);
     expect(s.nonOperating.creditsCents).toBe(50000);
     expect(s.nonOperating.debitsCents).toBe(70000);
     expect(s.nonOperating.netCents).toBe(-20000);
     expect(s.operatingSurplusCents).toBe(67000);
     expect(s.savingsRate).toBeCloseTo(67000 / 95000);
-    expect(s.totalNetCents).toBe(47000);
-    expect(s.transactionCount).toBe(8);
+    // Total net includes the mortgage outflow: 67000 − 37000 − 20000.
+    expect(s.totalNetCents).toBe(10000);
+    expect(s.transactionCount).toBe(10);
+  });
+
+  it("mortgage-only rows leave the operating surplus untouched", () => {
+    const s = summarizeFlows([{ flowType: "mortgage", isDebit: true, amountCents: 250000 }]);
+    expect(s.operatingSurplusCents).toBe(0);
+    expect(s.mortgage.netCents).toBe(250000);
+    expect(s.totalNetCents).toBe(-250000);
   });
 
   it("guards the savings rate when earned is zero or negative", () => {
@@ -119,6 +143,7 @@ describe("categoryNetCents", () => {
   it("uses each flow's natural direction", () => {
     expect(categoryNetCents("earned_income", 1000, 200)).toBe(800);
     expect(categoryNetCents("living_expense", 1000, 200)).toBe(-800);
+    expect(categoryNetCents("mortgage", 1000, 200)).toBe(-800);
     expect(categoryNetCents("non_operating", 1000, 200)).toBe(800);
     expect(categoryNetCents("internal", 1000, 200)).toBe(800);
   });
@@ -127,6 +152,7 @@ describe("categoryNetCents", () => {
 describe("parseFlowTypeParam", () => {
   it("accepts valid flow types and rejects anything else", () => {
     expect(parseFlowTypeParam("earned_income")).toBe("earned_income");
+    expect(parseFlowTypeParam("mortgage")).toBe("mortgage");
     expect(parseFlowTypeParam(["non_operating"])).toBe("non_operating");
     expect(parseFlowTypeParam("bogus")).toBeUndefined();
     expect(parseFlowTypeParam(undefined)).toBeUndefined();

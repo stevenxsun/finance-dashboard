@@ -68,11 +68,15 @@ export function serializeSharedFilters(filters: SharedFilters): Record<string, s
 
 /**
  * Build a tab/navigation href that carries the current shared filters and
- * drops everything else (pagination, search, category, ...).
+ * drops everything else (pagination, search, category, ...). The Overview
+ * chart `series` selection is carried too, so it survives tab switches.
  */
 export function buildTabHref(path: string, current: URLSearchParams): string {
   const shared = serializeSharedFilters(extractSharedFilters(current));
-  const qs = new URLSearchParams(shared).toString();
+  const params = new URLSearchParams(shared);
+  const series = current.get("series");
+  if (series !== null) params.set("series", series);
+  const qs = params.toString();
   return qs ? `${path}?${qs}` : path;
 }
 
@@ -159,6 +163,7 @@ export function stripSharedFilters(current: URLSearchParams): URLSearchParams {
   const next = new URLSearchParams(current);
   for (const k of SHARED_FILTER_KEYS) next.delete(k);
   next.delete("flow");
+  next.delete("series");
   next.delete("page");
   return next;
 }

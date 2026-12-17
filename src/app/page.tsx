@@ -1,9 +1,17 @@
 import DbError from "@/components/DbError";
-import { CategoryPie, FlowMonthlyChart } from "@/components/Charts";
+import { CategoryPie, OverviewFlowChart } from "@/components/Charts";
 import { DatabaseNotConfiguredError } from "@/lib/db/client";
 import { parseFilters } from "@/lib/filter-params";
 import { formatMoney } from "@/lib/format";
-import { getCategoryTotals, getFlowSummary, getLatestBalances, getMonthlySeries, type CategoryTotal } from "@/lib/queries";
+import { GRANULARITY_LABELS, chartGranularity, parseSeriesParam } from "@/lib/chart-series";
+import {
+  getCategoryTotals,
+  getDateRange,
+  getFlowSeries,
+  getFlowSummary,
+  getLatestBalances,
+  type CategoryTotal,
+} from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
 
@@ -28,18 +36,32 @@ export default async function OverviewPage({
 }) {
   const params = await searchParams;
   const filters = parseFilters(params);
+  const series = parseSeriesParam(params.series);
   try {
-    const [summary, monthly, categoryTotals, balances] = await Promise.all([
+    const range = await getDateRange(filters);
+    const from = filters.from ?? range.minDate;
+    const to = filters.to ?? range.maxDate;
+    const granularity = from && to ? chartGranularity(from, to) : "month";
+    const [summary, flowSeries, categoryTotals, balances] = await Promise.all([
       getFlowSummary(filters),
-      getMonthlySeries(filters),
+      from && to ? getFlowSeries(filters, granularity, from, to) : Promise.resolve([]),
       // Full picture per flow; the operating toggle only dims the
-      // non-operating block below rather than hiding its categories.
+      // mortgage/non-operating blocks below rather than hiding categories.
       getCategoryTotals({ ...filters, operatingOnly: false }),
       getLatestBalances(),
     ]);
+    const periodLabel =
+      !filters.from && !filters.to
+        ? "All time"
+        : filters.from && filters.to && filters.from.slice(0, 4) === filters.to.slice(0, 4) &&
+            filters.from.endsWith("-01-01") &&
+            filters.to.endsWith("-12-31")
+          ? filters.from.slice(0, 4)
+          : `${from ?? "…"} to ${to ?? "…"}`;
     const topEarned = categoryTotals.filter((c) => c.flowType === "earned_income" && c.netCents !== 0).slice(0, 6);
     const livingTotals = categoryTotals.filter((c) => c.flowType === "living_expense");
     const topLiving = livingTotals.filter((c) => c.netCents > 0).slice(0, 12);
+    const topMortgage = categoryTotals.filter((c) => c.flowType === "mortgage" && c.netCents !== 0).slice(0, 6);
     const topNonOp = categoryTotals.filter((c) => c.flowType === "non_operating" && c.netCents !== 0).slice(0, 6);
     const savingsRate =
       summary.savingsRate === null ? "—" : `${(summary.savingsRate * 100).toFixed(1)}%`;
@@ -51,7 +73,7 @@ export default async function OverviewPage({
           <span className="text-sm text-neutral-500">{summary.transactionCount.toLocaleString()} transactions in period</span>
         </div>
 
-        <div className="grid gap-4 lg:grid-cols-3">
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
           <section className={blockClass}>
             <h2 className="text-sm font-semibold text-green-700 dark:text-green-400">Earned income</h2>
             <p className="mt-1 text-2xl font-semibold">{formatMoney(summary.earned.netCents)}</p>
@@ -81,11 +103,30 @@ export default async function OverviewPage({
           </section>
 
           <section className={`${blockClass} ${filters.operating ? "opacity-60" : ""}`}>
+            <h2 className="text-sm font-semibold text-amber-700 dark:text-amber-400">Mortgage repayments</h2>
+            <p className="mt-1 text-2xl font-semibold">{formatMoney(summary.mortgage.netCents)}</p>
+            <p className="mb-3 text-xs text-neutral-500">
+              Net repayments out: {formatMoney(summary.mortgage.debitsCents)} paid
+              {summary.mortgage.creditsCents > 0
+                ? ` · ${formatMoney(summary.mortgage.creditsCents)} credited back`
+                : ""}
+              . Tracked separately — not counted in living expenses or the operating surplus.
+            </p>
+            {filters.operating ? (
+              <p className="text-sm text-neutral-500">
+                Excluded by the Operating filter. Turn it off to include mortgage repayments in the chart.
+              </p>
+            ) : (
+              <TopCategories rows={topMortgage} emptyText="No mortgage repayments in this period." />
+            )}
+          </section>
+
+          <section className={`${blockClass} ${filters.operating ? "opacity-60" : ""}`}>
             <h2 className="text-sm font-semibold text-purple-700 dark:text-purple-400">Non-operating flows</h2>
             <p className="mt-1 text-2xl font-semibold">{formatMoney(summary.nonOperating.netCents)}</p>
             <p className="mb-3 text-xs text-neutral-500">
               In {formatMoney(summary.nonOperating.creditsCents)} · Out {formatMoney(summary.nonOperating.debitsCents)} ·
-              neither income nor expenses (investment &amp; family transfers, loans)
+              neither income nor expenses (investment &amp; family transfers, loan drawdowns)
             </p>
             {filters.operating ? (
               <p className="text-sm text-neutral-500">
@@ -103,8 +144,11 @@ export default async function OverviewPage({
         </div>
 
         <section className={blockClass}>
-          <h2 className="mb-2 font-semibold">Monthly earned vs living{filters.operating ? "" : ", with non-operating net"}</h2>
-          <FlowMonthlyChart data={monthly} showNonOperating={!filters.operating} />
+          <h2 className="font-semibold">Earned, living &amp; mortgage over time</h2>
+          <p className="mb-2 text-xs text-neutral-500">
+            {GRANULARITY_LABELS[granularity]} · {periodLabel}
+          </p>
+          <OverviewFlowChart data={flowSeries} series={series} operating={filters.operating} granularity={granularity} />
         </section>
 
         <div className="grid gap-6 lg:grid-cols-2">

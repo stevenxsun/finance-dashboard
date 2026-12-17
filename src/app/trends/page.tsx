@@ -3,9 +3,22 @@ import DbError from "@/components/DbError";
 import { TrendLine } from "@/components/Charts";
 import { DatabaseNotConfiguredError } from "@/lib/db/client";
 import { parseFilters } from "@/lib/filter-params";
-import { FLOW_TYPES, FLOW_TYPE_LABELS, FLOW_TYPE_SHORT_LABELS, parseFlowTypeParam } from "@/lib/flow-types";
+import {
+  FLOW_TYPES,
+  FLOW_TYPE_BADGE_CLASSES,
+  FLOW_TYPE_LABELS,
+  FLOW_TYPE_SHORT_LABELS,
+  parseFlowTypeParam,
+} from "@/lib/flow-types";
 import { formatMoney } from "@/lib/format";
-import { getCategoryMonthly, getCategoryTotals, getMerchantLeaderboard, listCategories } from "@/lib/queries";
+import { GRANULARITY_LABELS, chartGranularity } from "@/lib/chart-series";
+import {
+  getCategorySeries,
+  getCategoryTotals,
+  getDateRange,
+  getMerchantLeaderboard,
+  listCategories,
+} from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
 
@@ -18,12 +31,18 @@ export default async function TrendsPage({
   const filters = { ...parseFilters(params), flowType: parseFlowTypeParam(params.flow) };
   const categoryParam = Array.isArray(params.category) ? params.category[0] : params.category;
   try {
-    // When the URL names a category, its monthly series can load alongside
-    // the other queries instead of waiting for the category list first.
+    // Chart granularity scales with the period span (yearly for long
+    // ranges, monthly for a year, weekly for short ranges).
+    const range = await getDateRange(filters);
+    const from = filters.from ?? range.minDate;
+    const to = filters.to ?? range.maxDate;
+    const granularity = from && to ? chartGranularity(from, to) : "month";
+    // When the URL names a category, its series can load alongside the
+    // other queries instead of waiting for the category list first.
     const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     const seriesPromise =
-      categoryParam && UUID_RE.test(categoryParam)
-        ? getCategoryMonthly(filters, categoryParam).then(
+      categoryParam && UUID_RE.test(categoryParam) && from && to
+        ? getCategorySeries(filters, categoryParam, granularity, from, to).then(
             (r) => ({ ok: r }) as const,
             (e: unknown) => ({ err: e }) as const,
           )
@@ -41,14 +60,14 @@ export default async function TrendsPage({
       categories.find((c) => c.id === categoryParam) ??
       pickerCategories[0] ??
       categories[0];
-    let series: Awaited<ReturnType<typeof getCategoryMonthly>> = [];
-    if (selected) {
+    let series: Awaited<ReturnType<typeof getCategorySeries>> = [];
+    if (selected && from && to) {
       if (seriesPromise && selected.id === categoryParam) {
         const result = await seriesPromise;
         if ("err" in result) throw result.err;
         series = result.ok;
       } else {
-        series = await getCategoryMonthly(filters, selected.id);
+        series = await getCategorySeries(filters, selected.id, granularity, from, to);
       }
     }
     const qs = new URLSearchParams();
@@ -67,7 +86,7 @@ export default async function TrendsPage({
         <h1 className="text-2xl font-semibold">Category &amp; merchant trends</h1>
         <section className="rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
           <div className="mb-3 flex flex-wrap items-center gap-2">
-            <h2 className="font-semibold">Monthly trend</h2>
+            <h2 className="font-semibold">{GRANULARITY_LABELS[granularity]} trend</h2>
             <form method="get" action="/trends" className="ml-auto flex gap-2">
               {filters.from && <input type="hidden" name="from" value={filters.from} />}
               {filters.to && <input type="hidden" name="to" value={filters.to} />}
@@ -87,7 +106,7 @@ export default async function TrendsPage({
               <button className="rounded-md bg-neutral-900 px-3 py-1.5 text-sm text-white dark:bg-white dark:text-neutral-900">View</button>
             </form>
           </div>
-          <TrendLine data={series} />
+          <TrendLine data={series} granularity={granularity} />
         </section>
         <div className="grid gap-6 lg:grid-cols-2">
           <section className="rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
@@ -98,7 +117,7 @@ export default async function TrendsPage({
                 {totals.map((t) => (
                   <tr key={t.categoryId} className="border-t border-neutral-100 dark:border-neutral-800">
                     <td className="py-1.5"><Link className="underline" href={txQs({ category: t.categoryId })}>{t.categoryName}</Link></td>
-                    <td><span className="rounded-full border border-neutral-300 px-1.5 py-0.5 text-[10px] dark:border-neutral-700">{FLOW_TYPE_SHORT_LABELS[t.flowType]}</span></td>
+                    <td><span className={`rounded-full border px-1.5 py-0.5 text-[10px] ${FLOW_TYPE_BADGE_CLASSES[t.flowType]}`}>{FLOW_TYPE_SHORT_LABELS[t.flowType]}</span></td>
                     <td>{formatMoney(t.creditsCents)}</td>
                     <td>{formatMoney(t.debitsCents)}</td>
                     <td>{formatMoney(t.netCents)}</td>

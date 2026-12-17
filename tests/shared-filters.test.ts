@@ -78,6 +78,12 @@ describe("buildTabHref", () => {
     expect(buildTabHref("/transactions", params("page=2"))).toBe("/transactions");
     expect(buildTabHref("/transactions", params("account=all"))).toBe("/transactions");
   });
+
+  it("carries the Overview chart series selection across tabs", () => {
+    const current = params("account=offset&series=earned,nonop");
+    expect(buildTabHref("/trends", current)).toBe("/trends?account=offset&series=earned%2Cnonop");
+    expect(buildTabHref("/", current)).toBe("/?account=offset&series=earned%2Cnonop");
+  });
 });
 
 describe("mergeForRestore", () => {
@@ -155,19 +161,20 @@ describe("applySharedFilterChange", () => {
 });
 
 describe("stripSharedFilters", () => {
-  it("removes shared filters, flow, and pagination, keeps page-local search state", () => {
+  it("removes shared filters, flow, series, and pagination, keeps page-local search state", () => {
     const next = stripSharedFilters(
       params(
-        "from=2025-01-01&account=offset&operating=1&flow=non_operating&q=rent&category=cat-1&type=debit&edited=1&merchant=Cafe&page=2",
+        "from=2025-01-01&account=offset&operating=1&flow=non_operating&series=earned,nonop&q=rent&category=cat-1&type=debit&edited=1&merchant=Cafe&page=2",
       ),
     );
     expect(next.toString()).toBe("q=rent&category=cat-1&type=debit&edited=1&merchant=Cafe");
   });
 
   it("leaves no shared keys, so a cleared storage cannot restore them", () => {
-    const next = stripSharedFilters(params("account=all&to=2025-12-31&flow=earned_income"));
+    const next = stripSharedFilters(params("account=all&to=2025-12-31&flow=earned_income&series=earned"));
     expect(hasSharedParams(next)).toBe(false);
     expect(next.has("flow")).toBe(false);
+    expect(next.has("series")).toBe(false);
   });
 });
 

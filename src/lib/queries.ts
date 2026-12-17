@@ -4,6 +4,12 @@ import { getDb } from "./db/client";
 import { accounts, categories, merchantRules, transactions } from "./db/schema";
 import { INTERNAL_CATEGORY } from "./holistic";
 import { categoryNetCents, summarizeFlows, type FlowSummary, type FlowType } from "./flow-types";
+import {
+  fillFlowSeries,
+  type ChartGranularity,
+  type FlowBucketRow,
+  type FlowSeriesPoint,
+} from "./chart-series";
 
 export interface Filters {
   from?: string;
@@ -58,62 +64,93 @@ export async function getFlowSummary(f: Filters): Promise<FlowSummary> {
   summary.transactionCount = rows.reduce((sum, r) => sum + r.n, 0);
   summary.earned.count = rows.find((r) => r.flowType === "earned_income")?.n ?? 0;
   summary.living.count = rows.find((r) => r.flowType === "living_expense")?.n ?? 0;
+  summary.mortgage.count = rows.find((r) => r.flowType === "mortgage")?.n ?? 0;
   summary.nonOperating.count = rows.find((r) => r.flowType === "non_operating")?.n ?? 0;
   summary.internal.count = rows.find((r) => r.flowType === "internal")?.n ?? 0;
   return summary;
 }
 
-export interface MonthlyPoint {
-  month: string;
-  earnedCents: number;
-  livingCents: number;
-  nonOperatingNetCents: number;
-  /** Legacy aliases: earned / living / operating surplus. */
-  incomeCents: number;
-  spendNetCents: number;
-  netCents: number;
-}
+/** Chart series point (see chart-series.ts); `month` is the bucket key. */
+export type MonthlyPoint = FlowSeriesPoint;
 
 const flowSums = {
   earnedCredits: sql<number>`COALESCE(SUM(CASE WHEN ${categories.flowType} = 'earned_income' AND NOT ${transactions.isDebit} THEN ${transactions.amountCents} ELSE 0 END),0)::bigint`,
   earnedDebits: sql<number>`COALESCE(SUM(CASE WHEN ${categories.flowType} = 'earned_income' AND ${transactions.isDebit} THEN ${transactions.amountCents} ELSE 0 END),0)::bigint`,
   livingCredits: sql<number>`COALESCE(SUM(CASE WHEN ${categories.flowType} = 'living_expense' AND NOT ${transactions.isDebit} THEN ${transactions.amountCents} ELSE 0 END),0)::bigint`,
   livingDebits: sql<number>`COALESCE(SUM(CASE WHEN ${categories.flowType} = 'living_expense' AND ${transactions.isDebit} THEN ${transactions.amountCents} ELSE 0 END),0)::bigint`,
+  mortgageCredits: sql<number>`COALESCE(SUM(CASE WHEN ${categories.flowType} = 'mortgage' AND NOT ${transactions.isDebit} THEN ${transactions.amountCents} ELSE 0 END),0)::bigint`,
+  mortgageDebits: sql<number>`COALESCE(SUM(CASE WHEN ${categories.flowType} = 'mortgage' AND ${transactions.isDebit} THEN ${transactions.amountCents} ELSE 0 END),0)::bigint`,
   nonOpCredits: sql<number>`COALESCE(SUM(CASE WHEN ${categories.flowType} = 'non_operating' AND NOT ${transactions.isDebit} THEN ${transactions.amountCents} ELSE 0 END),0)::bigint`,
   nonOpDebits: sql<number>`COALESCE(SUM(CASE WHEN ${categories.flowType} = 'non_operating' AND ${transactions.isDebit} THEN ${transactions.amountCents} ELSE 0 END),0)::bigint`,
 };
 
-function toMonthlyPoint(month: string, r: Record<string, unknown>): MonthlyPoint {
-  const earned = Number(r.earnedCredits) - Number(r.earnedDebits);
-  const living = Number(r.livingDebits) - Number(r.livingCredits);
-  const nonOpNet = Number(r.nonOpCredits) - Number(r.nonOpDebits);
+function toBucketRow(bucket: string, r: Record<string, unknown>): FlowBucketRow {
   return {
-    month,
-    earnedCents: earned,
-    livingCents: living,
-    nonOperatingNetCents: nonOpNet,
-    incomeCents: earned,
-    spendNetCents: living,
-    netCents: earned - living,
+    bucket,
+    earnedCents: Number(r.earnedCredits) - Number(r.earnedDebits),
+    livingCents: Number(r.livingDebits) - Number(r.livingCredits),
+    mortgageCents: Number(r.mortgageDebits) - Number(r.mortgageCredits),
+    nonOperatingNetCents: Number(r.nonOpCredits) - Number(r.nonOpDebits),
   };
 }
 
-export async function getMonthlySeries(f: Filters): Promise<MonthlyPoint[]> {
+/** SQL bucket expression matching chart-series bucketKey(). */
+function bucketExpr(granularity: ChartGranularity) {
+  if (granularity === "year") return sql<string>`to_char(${transactions.date}, 'YYYY')`;
+  if (granularity === "week") return sql<string>`to_char(date_trunc('week', ${transactions.date}), 'YYYY-MM-DD')`;
+  return sql<string>`to_char(${transactions.date}, 'YYYY-MM')`;
+}
+
+/** Min/max transaction dates under the filters (account respected). */
+export async function getDateRange(f: Filters): Promise<{ minDate: string | null; maxDate: string | null }> {
   const db = getDb();
   const rows = await db
     .select({
-      month: sql<string>`to_char(${transactions.date}, 'YYYY-MM')`,
-      ...flowSums,
+      minDate: sql<string | null>`MIN(${transactions.date})::text`,
+      maxDate: sql<string | null>`MAX(${transactions.date})::text`,
     })
     .from(transactions)
     .innerJoin(categories, eq(transactions.categoryId, categories.id))
     .innerJoin(accounts, eq(transactions.accountId, accounts.id))
-    // Operating toggle only hides the non-operating series in the UI; the
-    // earned/living bars are unaffected, so aggregate the full picture.
+    .where(conditions({ ...f, operatingOnly: false, flowType: undefined }));
+  return { minDate: rows[0]?.minDate ?? null, maxDate: rows[0]?.maxDate ?? null };
+}
+
+/**
+ * Flow series at the given granularity, gap-filled across [from, to] so
+ * line charts have a continuous axis. The operating toggle only hides the
+ * non-operating series in the UI, so aggregate the full picture.
+ */
+export async function getFlowSeries(
+  f: Filters,
+  granularity: ChartGranularity,
+  from: string,
+  to: string,
+): Promise<FlowSeriesPoint[]> {
+  const db = getDb();
+  const bucket = bucketExpr(granularity);
+  const rows = await db
+    .select({ bucket, ...flowSums })
+    .from(transactions)
+    .innerJoin(categories, eq(transactions.categoryId, categories.id))
+    .innerJoin(accounts, eq(transactions.accountId, accounts.id))
     .where(conditions({ ...f, operatingOnly: false, flowType: undefined }))
-    .groupBy(sql`to_char(${transactions.date}, 'YYYY-MM')`)
-    .orderBy(sql`to_char(${transactions.date}, 'YYYY-MM')`);
-  return rows.map((r) => toMonthlyPoint(r.month, r));
+    .groupBy(bucket)
+    .orderBy(bucket);
+  return fillFlowSeries(
+    rows.map((r) => toBucketRow(r.bucket, r)),
+    from,
+    to,
+    granularity,
+  );
+}
+
+export async function getMonthlySeries(f: Filters): Promise<MonthlyPoint[]> {
+  const range = await getDateRange(f);
+  const from = f.from ?? range.minDate;
+  const to = f.to ?? range.maxDate;
+  if (!from || !to) return [];
+  return getFlowSeries(f, "month", from, to);
 }
 
 export interface CategoryTotal {
@@ -168,21 +205,38 @@ export async function getCategoryTotals(f: Filters): Promise<CategoryTotal[]> {
   });
 }
 
-export async function getCategoryMonthly(f: Filters, categoryId: string): Promise<MonthlyPoint[]> {
+export async function getCategorySeries(
+  f: Filters,
+  categoryId: string,
+  granularity: ChartGranularity,
+  from: string,
+  to: string,
+): Promise<FlowSeriesPoint[]> {
   const db = getDb();
   const conds = conditions(f);
+  const bucket = bucketExpr(granularity);
   const rows = await db
-    .select({
-      month: sql<string>`to_char(${transactions.date}, 'YYYY-MM')`,
-      ...flowSums,
-    })
+    .select({ bucket, ...flowSums })
     .from(transactions)
     .innerJoin(categories, eq(transactions.categoryId, categories.id))
     .innerJoin(accounts, eq(transactions.accountId, accounts.id))
     .where(conds ? and(conds, eq(transactions.categoryId, categoryId)) : eq(transactions.categoryId, categoryId))
-    .groupBy(sql`to_char(${transactions.date}, 'YYYY-MM')`)
-    .orderBy(sql`to_char(${transactions.date}, 'YYYY-MM')`);
-  return rows.map((r) => toMonthlyPoint(r.month, r));
+    .groupBy(bucket)
+    .orderBy(bucket);
+  return fillFlowSeries(
+    rows.map((r) => toBucketRow(r.bucket, r)),
+    from,
+    to,
+    granularity,
+  );
+}
+
+export async function getCategoryMonthly(f: Filters, categoryId: string): Promise<MonthlyPoint[]> {
+  const range = await getDateRange(f);
+  const from = f.from ?? range.minDate;
+  const to = f.to ?? range.maxDate;
+  if (!from || !to) return [];
+  return getCategorySeries(f, categoryId, "month", from, to);
 }
 
 export interface MerchantTotal {
@@ -256,8 +310,9 @@ export interface YearMatrixRow {
   accountSlug: string;
   earnedCents: number;
   livingCents: number;
+  mortgageCents: number;
   nonOperatingNetCents: number;
-  /** earned − living + non-operating net (excludes internal) */
+  /** earned − living − mortgage + non-operating net (excludes internal) */
   netCents: number;
   count: number;
 }
@@ -277,14 +332,15 @@ export async function getYearMatrix(): Promise<YearMatrixRow[]> {
     .groupBy(sql`to_char(${transactions.date}, 'YYYY')`, accounts.slug)
     .orderBy(sql`to_char(${transactions.date}, 'YYYY')`, accounts.slug);
   return rows.map((r) => {
-    const p = toMonthlyPoint(r.year, r);
+    const p = toBucketRow(r.year, r);
     return {
       year: r.year,
       accountSlug: r.accountSlug,
       earnedCents: p.earnedCents,
       livingCents: p.livingCents,
+      mortgageCents: p.mortgageCents,
       nonOperatingNetCents: p.nonOperatingNetCents,
-      netCents: p.earnedCents - p.livingCents + p.nonOperatingNetCents,
+      netCents: p.earnedCents - p.livingCents - p.mortgageCents + p.nonOperatingNetCents,
       count: r.n,
     };
   });
