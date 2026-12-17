@@ -5,6 +5,7 @@ import { DatabaseNotConfiguredError } from "@/lib/db/client";
 import { parseFilters } from "@/lib/filter-params";
 import { formatMoney } from "@/lib/format";
 import { sortAccountOptions } from "@/lib/account-options";
+import { resolveAccountsPeriod } from "@/lib/accounts-period";
 import { getLatestBalances, getPeriodBalances, getYearMatrix, listAccounts, listTransactions } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
@@ -21,8 +22,6 @@ export default async function AccountsPage({
   // the first account (offset-style accounts sort first). Period defaults
   // to full history. Account list comes from the DB so new accounts work.
   const ledgerParam = Array.isArray(params.ledger) ? params.ledger[0] : params.ledger;
-  const from = filters.from ?? "2019-01-01";
-  const to = filters.to ?? "2026-12-31";
   const ledgerHref = (slug: string) => {
     const s = new URLSearchParams();
     if (filters.from) s.set("from", filters.from);
@@ -45,9 +44,16 @@ export default async function AccountsPage({
         : slugs.has(filters.account)
           ? filters.account
           : (accountOptions[0]?.slug ?? "offset");
-    const [balances, matrix, periodBalances, ledger] = await Promise.all([
-      getLatestBalances(),
-      getYearMatrix(),
+    const [balances, matrix] = await Promise.all([getLatestBalances(), getYearMatrix()]);
+    // Missing shared-filter bounds resolve to the data's actual span, so
+    // "All time" includes older accounts (e.g. a card last used in 2017)
+    // instead of silently clipping them to a hardcoded window.
+    const period = resolveAccountsPeriod(
+      filters,
+      balances.map((b) => ({ minDate: b.minDate, maxDate: b.maxDate })),
+    );
+    const { from, to } = period;
+    const [periodBalances, ledger] = await Promise.all([
       getPeriodBalances(from, to),
       listTransactions({ accountSlug: account, from, to, page: 1, pageSize: 100 }),
     ]);
@@ -147,7 +153,7 @@ export default async function AccountsPage({
                 {a.name}
               </Link>
             ))}
-            <span className="ml-2 text-neutral-500">Period {from} to {to} (shared filters above)</span>
+            <span className="ml-2 text-neutral-500">Period {period.label}</span>
           </div>
           <ul className="mb-3 space-y-1 text-sm">
             {orderedPeriodBalances.map((p) => (
