@@ -1,5 +1,10 @@
 import { cache } from "react";
-import { and, asc, count, desc, eq, gte, ilike, lte, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, ilike, inArray, lte, sql } from "drizzle-orm";
+import {
+  computeRunningBalances,
+  debitSignForKind,
+  type RunningBalanceResult,
+} from "./running-balance";
 import { getDb } from "./db/client";
 import { accounts, categories, merchantRules, transactions } from "./db/schema";
 import { INTERNAL_CATEGORY } from "./holistic";
@@ -476,12 +481,67 @@ export async function listTransactions(f: TransactionFilters) {
   // Resolve original category names.
   const catName = new Map(allCats.map((c) => [c.id, c.name]));
 
+  // Balance after each transaction, per account timeline (full history,
+  // independent of the current filters).
+  const balances = await getBalancesAfter([...new Set(rows.map((r) => r.accountId))]);
+
   return {
-    rows: rows.map((r) => ({ ...r, originalCategoryName: catName.get(r.originalCategoryId) ?? "Unknown" })),
+    rows: rows.map((r) => ({
+      ...r,
+      originalCategoryName: catName.get(r.originalCategoryId) ?? "Unknown",
+      balanceAfterCents: balances.get(r.id)?.balanceAfterCents ?? null,
+      balanceSource: balances.get(r.id)?.source ?? null,
+    })),
     total: totalRows[0]?.n ?? 0,
     page,
     pageSize,
   };
+}
+
+/**
+ * Balance-after for every transaction of the given accounts, computed
+ * over each account's full timeline (date, createdAt, id ascending —
+ * the Accounts ledger ordering). One query for all accounts involved;
+ * at this scale (tens of thousands of rows) computing in JS with the
+ * pure segment-anchoring function is simpler and safer than a window
+ * function with anchor adjustment.
+ */
+export async function getBalancesAfter(
+  accountIds: string[],
+): Promise<Map<string, RunningBalanceResult>> {
+  const result = new Map<string, RunningBalanceResult>();
+  if (accountIds.length === 0) return result;
+  const db = getDb();
+  const [rows, accts] = await Promise.all([
+    db
+      .select({
+        id: transactions.id,
+        accountId: transactions.accountId,
+        amountCents: transactions.amountCents,
+        isDebit: transactions.isDebit,
+        balanceCents: transactions.balanceCents,
+      })
+      .from(transactions)
+      .where(inArray(transactions.accountId, accountIds))
+      .orderBy(asc(transactions.date), asc(transactions.createdAt), asc(transactions.id)),
+    db
+      .select({ id: accounts.id, kind: accounts.kind })
+      .from(accounts)
+      .where(inArray(accounts.id, accountIds)),
+  ]);
+  const kindById = new Map(accts.map((a) => [a.id, a.kind]));
+
+  const byAccount = new Map<string, typeof rows>();
+  for (const row of rows) {
+    const list = byAccount.get(row.accountId) ?? [];
+    list.push(row);
+    byAccount.set(row.accountId, list);
+  }
+  for (const [accountId, list] of byAccount) {
+    const { byId } = computeRunningBalances(list, debitSignForKind(kindById.get(accountId) ?? ""));
+    for (const [id, value] of byId) result.set(id, value);
+  }
+  return result;
 }
 
 export { INTERNAL_CATEGORY };

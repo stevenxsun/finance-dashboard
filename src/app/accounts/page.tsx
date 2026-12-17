@@ -166,7 +166,7 @@ export default async function AccountsPage({
           </ul>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead><tr className="text-left text-neutral-500"><th className="py-1">Date</th><th>Description</th><th>Category</th><th className="text-right">Amount</th><th className="text-right">Balance</th></tr></thead>
+              <thead><tr className="text-left text-neutral-500"><th className="py-1">Date</th><th>Description</th><th>Category</th><th className="text-right">Amount</th><th className="text-right" title="Balance after this transaction (per account timeline)">Balance</th></tr></thead>
               <tbody>
                 {ledger.rows.map((r) => (
                   <tr key={r.id} className="border-t border-neutral-100 dark:border-neutral-800">
@@ -174,13 +174,18 @@ export default async function AccountsPage({
                     <td>{r.description}</td>
                     <td>{r.categoryName}</td>
                     <td className="text-right">{r.isDebit ? "-" : "+"}{formatMoney(r.amountCents)}</td>
-                    <td className="text-right">{r.balanceCents === null ? "-" : formatMoney(r.balanceCents)}</td>
+                    <td
+                      className={`text-right text-neutral-500 dark:text-neutral-400 ${r.balanceSource === "computed" ? "italic" : ""}`}
+                      title={r.balanceSource === "computed" ? "Computed from transaction history" : undefined}
+                    >
+                      {r.balanceAfterCents === null ? "-" : formatMoney(r.balanceAfterCents)}
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-          <p className="mt-2 text-xs text-neutral-500">Showing first {ledger.rows.length} of {ledger.total.toLocaleString()} in period. Use Transactions for full filtering and editing.</p>
+          <p className="mt-2 text-xs text-neutral-500">Showing first {ledger.rows.length} of {ledger.total.toLocaleString()} in period. Use Transactions for full filtering and editing. Balance is after each transaction on the account&apos;s full timeline — statement balances where provided, otherwise computed to reconcile with them.</p>
         </section>
       </div>
     );

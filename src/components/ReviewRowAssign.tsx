@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import CategoryPicker from "@/components/CategoryPicker";
 import { REVIEW_COUNT_EVENT } from "@/lib/review-queue";
 import { FLOW_TYPE_SHORT_LABELS, type FlowType } from "@/lib/flow-types";
 
@@ -17,7 +18,6 @@ export default function ReviewRowAssign({ transactionId, categories, suggestionN
   const [value, setValue] = useState(suggestionName ?? "");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-  const listId = `review-cats-${transactionId}`;
   const matched = categories.find((c) => c.name.toLowerCase() === value.trim().toLowerCase());
   const valid = value.trim().length > 0 && value.trim().toLowerCase() !== "uncategorised";
 
@@ -51,19 +51,13 @@ export default function ReviewRowAssign({ transactionId, categories, suggestionN
   return (
     <div className="min-w-56 space-y-1">
       <div className="flex items-center gap-1">
-        <input
-          list={listId}
+        <CategoryPicker
           value={value}
-          onChange={(e) => setValue(e.target.value)}
+          onChange={setValue}
+          categories={categories.map((c) => ({ name: c.name, flowType: c.flowType }))}
           placeholder="Category…"
-          className="w-full rounded-md border border-neutral-300 px-2 py-1 text-sm dark:border-neutral-700 dark:bg-neutral-900"
-          aria-label="Category"
+          ariaLabel="Category"
         />
-        <datalist id={listId}>
-          {categories.map((c) => (
-            <option key={c.id} value={c.name} />
-          ))}
-        </datalist>
         <button
           onClick={apply}
           disabled={busy || !valid}

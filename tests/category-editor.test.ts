@@ -1,26 +1,38 @@
 import { describe, expect, it } from "vitest";
-import { syncEditorValue } from "@/lib/category-editor";
+import { displayedEditorValue, editorMessageVisible } from "@/lib/category-editor";
 
-describe("syncEditorValue", () => {
-  it("follows the server value after an undo (edited value reverts)", () => {
-    // Row was edited to "Dining Out"; undo restores "Groceries" server-side.
-    expect(syncEditorValue("Dining Out", "Dining Out", "Groceries")).toBe("Groceries");
+describe("displayedEditorValue", () => {
+  it("shows the server category when there is no draft", () => {
+    expect(displayedEditorValue(null, "Groceries")).toBe("Groceries");
   });
 
-  it("follows the server value after a merchant-scope edit on another row", () => {
-    expect(syncEditorValue("Groceries", "Groceries", "Dining Out")).toBe("Dining Out");
+  it("follows the server value after an undo (draft cleared on save)", () => {
+    // Save cleared the draft; undo refreshes the server value back.
+    expect(displayedEditorValue(null, "Dining Out")).toBe("Dining Out");
+    expect(displayedEditorValue(null, "Groceries")).toBe("Groceries");
   });
 
-  it("keeps unsaved typing when the server value changes underneath", () => {
-    expect(syncEditorValue("Travel", "Groceries", "Dining Out")).toBe("Travel");
+  it("keeps unsaved typing over the server value", () => {
+    expect(displayedEditorValue("Travel", "Groceries")).toBe("Travel");
+    // Even if the server value moves underneath (merchant edit elsewhere).
+    expect(displayedEditorValue("Travel", "Dining Out")).toBe("Travel");
   });
 
-  it("keeps the local value when the server value has not changed", () => {
-    expect(syncEditorValue("Travel", "Groceries", "Groceries")).toBe("Travel");
-    expect(syncEditorValue("Groceries", "Groceries", "Groceries")).toBe("Groceries");
+  it("an empty-string draft (user cleared the input) still wins", () => {
+    expect(displayedEditorValue("", "Groceries")).toBe("");
+  });
+});
+
+describe("editorMessageVisible", () => {
+  it("shows the confirmation while the server category is the one it refers to", () => {
+    expect(editorMessageVisible("Dining Out", "Dining Out")).toBe(true);
   });
 
-  it("is a no-op echo after a save refreshes to the just-saved value", () => {
-    expect(syncEditorValue("Dining Out", "Groceries", "Dining Out")).toBe("Dining Out");
+  it("hides the confirmation after an undo moves the server category", () => {
+    expect(editorMessageVisible("Dining Out", "Groceries")).toBe(false);
+  });
+
+  it("hides when there is no message", () => {
+    expect(editorMessageVisible(null, "Groceries")).toBe(false);
   });
 });

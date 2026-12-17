@@ -11,7 +11,7 @@ import {
   FLOW_TYPE_SHORT_LABELS,
   parseFlowTypeParam,
 } from "@/lib/flow-types";
-import { formatSigned } from "@/lib/format";
+import { formatMoney, formatSigned } from "@/lib/format";
 import { listCategories, listTransactions } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
@@ -67,7 +67,7 @@ export default async function TransactionsPage({
       return `/transactions?${s.toString()}`;
     };
     const exportHref = `/api/export/transactions?${baseParams.toString()}`;
-    const categoryNames = categories.map((c) => c.name);
+    const categoryNames = categories.map((c) => ({ name: c.name, flowType: c.flowType }));
 
     return (
       <div className="space-y-4">
@@ -132,7 +132,9 @@ export default async function TransactionsPage({
             <thead>
               <tr className="bg-neutral-50 text-left text-neutral-500 dark:bg-neutral-900">
                 <th className="px-3 py-2">Date</th><th className="px-3 py-2">Description</th><th className="px-3 py-2">Account</th>
-                <th className="px-3 py-2 text-right">Amount</th><th className="px-3 py-2">Category (edit)</th>
+                <th className="px-3 py-2 text-right">Amount</th>
+                <th className="px-3 py-2 text-right" title="Balance after this transaction (per account timeline)">Balance</th>
+                <th className="px-3 py-2">Category (edit)</th>
               </tr>
             </thead>
             <tbody>
@@ -152,6 +154,12 @@ export default async function TransactionsPage({
                   <td className={`whitespace-nowrap px-3 py-2 text-right ${r.isDebit ? "text-red-600" : "text-green-600"}`}>
                     {formatSigned(r.amountCents, r.isDebit)}
                   </td>
+                  <td
+                    className={`whitespace-nowrap px-3 py-2 text-right text-neutral-500 dark:text-neutral-400 ${r.balanceSource === "computed" ? "italic" : ""}`}
+                    title={r.balanceSource === "computed" ? "Computed from transaction history" : undefined}
+                  >
+                    {r.balanceAfterCents === null ? "-" : formatMoney(r.balanceAfterCents)}
+                  </td>
                   <td className="px-3 py-2">
                     <CategoryEditor
                       transactionId={r.id}
@@ -164,11 +172,16 @@ export default async function TransactionsPage({
                 </tr>
               ))}
               {rows.length === 0 && (
-                <tr><td colSpan={5} className="px-3 py-6 text-center text-neutral-500">No transactions match these filters.</td></tr>
+                <tr><td colSpan={6} className="px-3 py-6 text-center text-neutral-500">No transactions match these filters.</td></tr>
               )}
             </tbody>
           </table>
         </div>
+        <p className="text-xs text-neutral-500">
+          Balance is the account balance after each transaction, on that account&apos;s full timeline.
+          Statement balances are shown where the statement provided one; other values are computed from
+          transaction history and reconcile to the statement balances around them.
+        </p>
         <div className="flex items-center gap-3 text-sm">
           {page > 1 && <Link className="underline" href={pageHref(page - 1)}>← Previous</Link>}
           <span>Page {page} of {totalPages}</span>

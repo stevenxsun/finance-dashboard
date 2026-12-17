@@ -25,7 +25,7 @@ export async function GET(request: NextRequest) {
       page: 1,
       pageSize: 10000,
     });
-    const header = "date,account,description,merchant,category,flow_type,original_category,type,amount,balance,edited";
+    const header = "date,account,description,merchant,category,flow_type,original_category,type,amount,balance,balance_after,edited";
     const lines = rows.map((r) =>
       [
         r.date,
@@ -38,6 +38,7 @@ export async function GET(request: NextRequest) {
         r.isDebit ? "debit" : "credit",
         (r.amountCents / 100).toFixed(2),
         r.balanceCents === null ? "" : (r.balanceCents / 100).toFixed(2),
+        r.balanceAfterCents === null ? "" : (r.balanceAfterCents / 100).toFixed(2),
         r.categoryId !== r.originalCategoryId ? "yes" : "no",
       ]
         .map(csvCell)

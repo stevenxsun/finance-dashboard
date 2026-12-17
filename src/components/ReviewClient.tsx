@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import UndoButton from "@/components/UndoButton";
+import CategoryPicker from "@/components/CategoryPicker";
 import { FLOW_TYPES, FLOW_TYPE_LABELS, FLOW_TYPE_SHORT_LABELS, type FlowType } from "@/lib/flow-types";
 import { formatMoney, formatSigned } from "@/lib/format";
 import {
@@ -440,13 +441,13 @@ export default function ReviewClient({ items, categories, totals: initialTotals,
             <label className="flex flex-col gap-1 text-sm">
               <span className="text-xs text-neutral-500">Category</span>
               <span className="flex items-center gap-2">
-                <input
-                  list="review-categories"
+                <CategoryPicker
                   value={categoryValue}
-                  onChange={(e) => setCategoryValue(e.target.value)}
+                  onChange={setCategoryValue}
+                  categories={categories.map((c) => ({ name: c.name, flowType: c.flowType }))}
                   placeholder="Type to search categories…"
-                  className="w-full rounded-md border border-neutral-300 px-2 py-2 dark:border-neutral-700 dark:bg-neutral-900"
-                  aria-label="Category"
+                  ariaLabel="Category"
+                  inputClassName="w-full rounded-md border border-neutral-300 px-2 py-2 dark:border-neutral-700 dark:bg-neutral-900"
                 />
                 {matchedCategory && (
                   <span className="whitespace-nowrap rounded-full border border-neutral-300 px-2 py-0.5 text-xs dark:border-neutral-700">
@@ -454,11 +455,6 @@ export default function ReviewClient({ items, categories, totals: initialTotals,
                   </span>
                 )}
               </span>
-              <datalist id="review-categories">
-                {categories.map((c) => (
-                  <option key={c.id} value={c.name} />
-                ))}
-              </datalist>
             </label>
             <div className="space-y-1.5">
               {FLOW_TYPES.map((ft) => {

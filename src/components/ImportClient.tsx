@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { AccountOption } from "@/lib/account-options";
+import CategoryPicker from "@/components/CategoryPicker";
 import { formatSigned } from "@/lib/format";
 
 interface PreviewRow {
@@ -161,12 +162,13 @@ export default function ImportClient({
                     <td className="px-3 py-2">{r.description}<span className="block text-xs text-neutral-500">{r.merchant}</span></td>
                     <td className="whitespace-nowrap px-3 py-2 text-right">{formatSigned(r.amountCents, r.isDebit)}</td>
                     <td className="px-3 py-2">
-                      <input
-                        list="import-categories"
+                      <CategoryPicker
                         value={r.categoryName}
                         disabled={r.status === "duplicate"}
-                        onChange={(e) => setRows((prev) => prev.map((row, j) => (j === i ? { ...row, categoryName: e.target.value } : row)))}
-                        className="w-full min-w-44 rounded-md border border-neutral-300 px-2 py-1 dark:border-neutral-700 dark:bg-neutral-900"
+                        onChange={(name) => setRows((prev) => prev.map((row, j) => (j === i ? { ...row, categoryName: name } : row)))}
+                        categories={categories.map((c) => ({ name: c }))}
+                        ariaLabel="Category"
+                        inputClassName="w-full min-w-44 rounded-md border border-neutral-300 px-2 py-1 dark:border-neutral-700 dark:bg-neutral-900"
                       />
                       <span className="text-xs text-neutral-500">via {r.suggestedSource}</span>
                     </td>
@@ -174,11 +176,6 @@ export default function ImportClient({
                 ))}
               </tbody>
             </table>
-            <datalist id="import-categories">
-              {categories.map((c) => (
-                <option key={c} value={c} />
-              ))}
-            </datalist>
           </div>
         </div>
       )}
