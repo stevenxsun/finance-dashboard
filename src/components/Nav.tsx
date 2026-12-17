@@ -1,9 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { REVIEW_COUNT_EVENT } from "@/lib/review-queue";
+import {
+  REVIEW_COUNT_EVENT,
+  createCountSync,
+  reconcileServerCount,
+  recordLocalCountChange,
+  type CountSyncState,
+} from "@/lib/review-queue";
 import { buildTabHref } from "@/lib/shared-filters";
 
 const LINKS = [
@@ -25,15 +31,28 @@ export default function Nav({ uncategorisedCount = null }: { uncategorisedCount?
   const searchParams = useSearchParams();
   const router = useRouter();
   const [reviewCount, setReviewCount] = useState<number | null>(uncategorisedCount);
+  // The badge has three racing sources: count events from apply/undo
+  // responses (immediate), the server layout prop (refreshed by
+  // router.refresh(), so a payload generated before an undo can carry
+  // the post-apply count), and the navigation fetch below. Events are
+  // local changes; prop/fetch values reconcile against them so a
+  // stale count can never revert the badge.
+  const countSyncRef = useRef<CountSyncState>(createCountSync(uncategorisedCount));
 
   useEffect(() => {
-    setReviewCount(uncategorisedCount);
+    if (typeof uncategorisedCount !== "number") return;
+    const result = reconcileServerCount(countSyncRef.current, uncategorisedCount);
+    countSyncRef.current = result.state;
+    if (result.adopt) setReviewCount(uncategorisedCount);
   }, [uncategorisedCount]);
 
   useEffect(() => {
     function onCount(event: Event) {
       const detail = (event as CustomEvent<number>).detail;
-      if (typeof detail === "number") setReviewCount(detail);
+      if (typeof detail === "number") {
+        countSyncRef.current = recordLocalCountChange(countSyncRef.current, detail);
+        setReviewCount(detail);
+      }
     }
     window.addEventListener(REVIEW_COUNT_EVENT, onCount);
     return () => window.removeEventListener(REVIEW_COUNT_EVENT, onCount);
@@ -45,7 +64,11 @@ export default function Nav({ uncategorisedCount = null }: { uncategorisedCount?
     fetch("/api/review/count")
       .then((res) => (res.ok ? res.json() : null))
       .then((body) => {
-        if (!cancelled && body && typeof body.count === "number") setReviewCount(body.count);
+        if (!cancelled && body && typeof body.count === "number") {
+          const result = reconcileServerCount(countSyncRef.current, body.count);
+          countSyncRef.current = result.state;
+          if (result.adopt) setReviewCount(body.count);
+        }
       })
       .catch(() => {
         // Badge is best-effort; the server-seeded value stands.

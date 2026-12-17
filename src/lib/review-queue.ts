@@ -15,7 +15,9 @@ export const REVIEW_COUNT_EVENT = "fd:uncategorised-count";
 /**
  * Window event carrying a fresh merchant queue after an undo, so the
  * review page totals update in the same beat as the undo confirmation
- * instead of waiting for the server refresh. Detail: { items, remaining }.
+ * instead of waiting for the server refresh. Detail: { items,
+ * remaining, message } — the message replaces the merchant card's
+ * apply confirmation.
  */
 export const REVIEW_QUEUE_EVENT = "fd:review-queue";
 
@@ -151,28 +153,114 @@ export function totalsEqual(a: QueueTotals, b: QueueTotals): boolean {
 }
 
 /**
- * Guard against a stale server refresh overwriting a queue that was
- * already updated locally from an apply/undo response. A refresh payload
- * generated before the local change committed still carries the
- * pre-change totals; adopting it would resurrect the old queue (and its
- * totals) over the restored one. A payload matching the post-change
- * totals is the server catching up; a payload matching neither is an
- * external change and wins. The guard is consumed by the first payload
- * judged against it.
+ * Reconciliation state for server refresh payloads vs. the locally
+ * updated queue.
+ *
+ * Refresh payloads carry no generation order: a payload generated
+ * before the latest local apply/undo committed can arrive after a
+ * newer payload (each apply/undo triggers its own router.refresh(),
+ * and they race). A one-shot guard judged against the first payload
+ * is therefore not enough — the stale payload may be the second or
+ * third to arrive.
+ *
+ * Instead, track every totals value the queue has held this session:
+ * `current` is what is on screen, `superseded` holds the totals of
+ * every earlier local state (most recent last, bounded). The
+ * invariant: a payload whose totals match a superseded state was
+ * generated before the change that superseded it, so it must never
+ * overwrite the current queue, no matter how many payloads arrive or
+ * in what order. A payload matching `current` is the server caught
+ * up (adopting it is harmless and picks up fresher rows/sort order);
+ * a payload matching neither is an external change and wins, pushing
+ * the previous current into `superseded` so payloads from before it
+ * stay ignored. Superseded entries are NOT cleared when the server
+ * catches up: a payload generated earlier can still arrive later,
+ * and only the superseded set recognises it as stale.
  */
-export interface QueueSyncGuard {
-  /** Totals before the local apply/undo. */
-  before: QueueTotals;
-  /** Totals after the local apply/undo (the server's committed state). */
-  after: QueueTotals;
+export interface QueueSyncState {
+  /** Totals of the queue currently on screen. */
+  current: QueueTotals;
+  /** Totals of every earlier queue state this session, most recent last. */
+  superseded: QueueTotals[];
 }
 
-/** Should a fresh server queue replace the locally-updated one? */
-export function adoptServerQueue(guard: QueueSyncGuard | null, incoming: QueueTotals): boolean {
-  if (!guard) return true;
-  if (totalsEqual(incoming, guard.after)) return true;
-  if (totalsEqual(incoming, guard.before)) return false;
-  return true;
+/** How many superseded states to remember (refresh payloads lag by seconds, not dozens of edits). */
+export const MAX_SUPERSEDED_TOTALS = 32;
+
+export function createQueueSync(totals: QueueTotals): QueueSyncState {
+  return { current: totals, superseded: [] };
+}
+
+function pushSuperseded(state: QueueSyncState, next: QueueTotals): QueueTotals[] {
+  if (totalsEqual(state.current, next)) return state.superseded;
+  const kept = state.superseded.filter((t) => !totalsEqual(t, next) && !totalsEqual(t, state.current));
+  kept.push(state.current);
+  return kept.slice(-MAX_SUPERSEDED_TOTALS);
+}
+
+/**
+ * Record a local queue change (apply, single-row apply, undo event):
+ * the previous totals become superseded, so any in-flight payload
+ * still carrying them is recognised as stale whenever it arrives.
+ */
+export function recordLocalQueueChange(state: QueueSyncState, next: QueueTotals): QueueSyncState {
+  if (totalsEqual(state.current, next)) return state;
+  return { current: next, superseded: pushSuperseded(state, next) };
+}
+
+/**
+ * Judge a fresh server queue against the sync state. Returns the next
+ * state and whether the payload should replace the on-screen queue.
+ */
+export function reconcileServerQueue(
+  state: QueueSyncState,
+  incoming: QueueTotals,
+): { state: QueueSyncState; adopt: boolean } {
+  if (totalsEqual(incoming, state.current)) return { state, adopt: true };
+  if (state.superseded.some((t) => totalsEqual(t, incoming))) return { state, adopt: false };
+  return { state: recordLocalQueueChange(state, incoming), adopt: true };
+}
+
+/**
+ * The same supersession discipline for the nav badge's uncategorised
+ * count, which is fed by three racing sources: count events from
+ * apply/undo responses (immediate, authoritative), the server layout
+ * prop refreshed by router.refresh() (can be a stale payload), and a
+ * fetch on navigation (can resolve late). Event-driven values are
+ * local changes; prop/fetch values reconcile against them, so a
+ * stale post-apply count arriving after an undo cannot revert the
+ * badge.
+ */
+export interface CountSyncState {
+  /** Count currently shown, or null before the first known value. */
+  current: number | null;
+  /** Counts the badge has held earlier this session, most recent last. */
+  superseded: number[];
+}
+
+export function createCountSync(count: number | null): CountSyncState {
+  return { current: count, superseded: [] };
+}
+
+export function recordLocalCountChange(state: CountSyncState, next: number): CountSyncState {
+  if (state.current === next) return state;
+  const superseded =
+    state.current === null
+      ? state.superseded
+      : [...state.superseded.filter((c) => c !== next && c !== state.current), state.current].slice(
+          -MAX_SUPERSEDED_TOTALS,
+        );
+  return { current: next, superseded };
+}
+
+export function reconcileServerCount(
+  state: CountSyncState,
+  incoming: number,
+): { state: CountSyncState; adopt: boolean } {
+  if (state.current === null) return { state: { current: incoming, superseded: state.superseded }, adopt: true };
+  if (incoming === state.current) return { state, adopt: true };
+  if (state.superseded.includes(incoming)) return { state, adopt: false };
+  return { state: recordLocalCountChange(state, incoming), adopt: true };
 }
 
 /**

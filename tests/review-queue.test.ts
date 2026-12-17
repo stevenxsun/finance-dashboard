@@ -1,14 +1,19 @@
 import { describe, expect, it } from "vitest";
 import {
-  adoptServerQueue,
   applyMerchantOutcome,
   attachSuggestions,
   buildEvidence,
+  createCountSync,
+  createQueueSync,
   firstVisibleKey,
   groupUncategorised,
   nextVisibleKey,
   queueByAccount,
   queueTotals,
+  reconcileServerCount,
+  reconcileServerQueue,
+  recordLocalCountChange,
+  recordLocalQueueChange,
   removeTransactionFromQueue,
   reviewProgress,
   reviewSubheading,
@@ -16,6 +21,8 @@ import {
   suggestForMerchant,
   totalsEqual,
   visibleQueueItems,
+  type QueueSyncState,
+  type QueueTotals,
   type ReviewTxRow,
 } from "@/lib/review-queue";
 
@@ -181,34 +188,176 @@ describe("queueTotals and reviewProgress", () => {
   });
 });
 
-describe("adoptServerQueue", () => {
-  const before = { merchants: 792, transactions: 1374, absCents: 80710356 };
-  const afterApply = { merchants: 791, transactions: 1373, absCents: 80710255 };
+describe("queue sync reconciliation", () => {
+  const t0: QueueTotals = { merchants: 792, transactions: 1374, absCents: 80710356 };
+  const t1: QueueTotals = { merchants: 791, transactions: 1373, absCents: 80710255 }; // after apply A
+  const t2: QueueTotals = { merchants: 790, transactions: 1370, absCents: 80700000 }; // after apply B
 
-  it("adopts when there is no local change to protect", () => {
-    expect(adoptServerQueue(null, before)).toBe(true);
-  });
+  /** Simulate the client: local changes move the screen; payloads reconcile. */
+  function client(start: QueueTotals) {
+    let state: QueueSyncState = createQueueSync(start);
+    let shown = start;
+    return {
+      local(next: QueueTotals) {
+        state = recordLocalQueueChange(state, next);
+        shown = next;
+      },
+      payload(incoming: QueueTotals): boolean {
+        const result = reconcileServerQueue(state, incoming);
+        state = result.state;
+        if (result.adopt) shown = incoming;
+        return result.adopt;
+      },
+      get shown() {
+        return shown;
+      },
+      get state() {
+        return state;
+      },
+    };
+  }
 
-  it("adopts the payload that matches the post-change totals (server caught up)", () => {
-    expect(adoptServerQueue({ before, after: afterApply }, afterApply)).toBe(true);
+  it("adopts a payload matching the on-screen totals (server caught up)", () => {
+    const c = client(t0);
+    c.local(t1);
+    expect(c.payload(t1)).toBe(true);
+    expect(c.shown).toEqual(t1);
   });
 
   it("ignores a stale payload carrying the pre-change totals", () => {
-    expect(adoptServerQueue({ before, after: afterApply }, before)).toBe(false);
+    const c = client(t0);
+    c.local(t1);
+    expect(c.payload(t0)).toBe(false);
+    expect(c.shown).toEqual(t1);
   });
 
-  it("after an undo, ignores the in-flight post-apply payload and adopts the restored one", () => {
-    // Undo sets the guard from the post-apply totals to the restored
-    // totals; the apply's late refresh payload still carries the
-    // post-apply totals and must not overwrite the restored queue.
-    const guard = { before: afterApply, after: before };
-    expect(adoptServerQueue(guard, afterApply)).toBe(false);
-    expect(adoptServerQueue(guard, before)).toBe(true);
+  it("regression: apply → undo → undo payload → late apply payload → undo payload again", () => {
+    // The live failure: the undo's own refresh payload arrived first
+    // and consumed the old one-shot guard; the apply's slower payload
+    // (carrying the post-apply totals) then arrived unguarded and
+    // reverted every line. Supersession must outlive the catch-up.
+    const c = client(t0);
+    c.local(t1); // apply
+    c.local(t0); // undo restores
+    expect(c.payload(t0)).toBe(true); // undo's refresh: server caught up
+    expect(c.payload(t1)).toBe(false); // apply's late refresh: stale, must be ignored
+    expect(c.shown).toEqual(t0);
+    expect(c.payload(t0)).toBe(true); // any later catch-up still adopts
+    expect(c.shown).toEqual(t0);
   });
 
-  it("adopts a payload matching neither side (external change wins)", () => {
-    const external = { merchants: 700, transactions: 1200, absCents: 50000000 };
-    expect(adoptServerQueue({ before, after: afterApply }, external)).toBe(true);
+  it("apply → apply → undo: payloads from every earlier state stay ignored", () => {
+    const c = client(t0);
+    c.local(t1); // apply A
+    c.local(t2); // apply B
+    c.local(t1); // undo B
+    expect(c.payload(t2)).toBe(false); // B's late payload
+    expect(c.payload(t0)).toBe(false); // pre-A payload
+    expect(c.payload(t1)).toBe(true); // undo's payload
+    expect(c.shown).toEqual(t1);
+    // Scrambled repeats never resurrect a superseded state.
+    expect(c.payload(t2)).toBe(false);
+    expect(c.payload(t0)).toBe(false);
+    expect(c.shown).toEqual(t1);
+  });
+
+  it("re-applying after an undo supersedes the restored state again", () => {
+    const c = client(t0);
+    c.local(t1);
+    c.local(t0); // undo
+    c.local(t1); // apply again
+    expect(c.payload(t0)).toBe(false); // undo's late payload is now stale
+    expect(c.payload(t1)).toBe(true);
+    expect(c.shown).toEqual(t1);
+  });
+
+  it("adopts an external change, then ignores payloads from before it", () => {
+    const external: QueueTotals = { merchants: 700, transactions: 1200, absCents: 50000000 };
+    const c = client(t0);
+    c.local(t1);
+    expect(c.payload(external)).toBe(true);
+    expect(c.shown).toEqual(external);
+    expect(c.payload(t1)).toBe(false); // generated before the external change
+    expect(c.payload(t0)).toBe(false);
+    expect(c.payload(external)).toBe(true);
+    expect(c.shown).toEqual(external);
+  });
+
+  it("catching up does not clear supersession (payloads arrive out of order)", () => {
+    const c = client(t0);
+    c.local(t1);
+    expect(c.payload(t1)).toBe(true); // server caught up
+    expect(c.payload(t1)).toBe(true); // duplicate catch-up, still fine
+    expect(c.payload(t0)).toBe(false); // pre-apply payload arriving last
+    expect(c.shown).toEqual(t1);
+  });
+
+  it("a local change to the same totals is a no-op for supersession", () => {
+    const c = client(t0);
+    c.local(t0);
+    expect(c.state.superseded).toEqual([]);
+    expect(c.payload(t1)).toBe(true); // nothing superseded, external wins
+  });
+
+  it("bounds the superseded set, keeping the most recent states", () => {
+    let state = createQueueSync(t0);
+    for (let i = 1; i <= 40; i++) {
+      state = recordLocalQueueChange(state, { merchants: 800 - i, transactions: 1400 - i, absCents: 90000000 - i });
+    }
+    expect(state.superseded.length).toBeLessThanOrEqual(32);
+    // The most recent superseded state is still recognised as stale.
+    const lastSuperseded = state.superseded[state.superseded.length - 1];
+    expect(reconcileServerQueue(state, lastSuperseded).adopt).toBe(false);
+  });
+});
+
+describe("badge count sync", () => {
+  /** Simulate the nav badge: events are local, prop/fetch values reconcile. */
+  function badge(start: number | null) {
+    let state = createCountSync(start);
+    let shown = start;
+    return {
+      event(next: number) {
+        state = recordLocalCountChange(state, next);
+        shown = next;
+      },
+      server(incoming: number): boolean {
+        const result = reconcileServerCount(state, incoming);
+        state = result.state;
+        if (result.adopt) shown = incoming;
+        return result.adopt;
+      },
+      get shown() {
+        return shown;
+      },
+    };
+  }
+
+  it("regression: apply event → undo event → stale post-apply prop cannot revert the badge", () => {
+    const b = badge(1374);
+    b.event(1373); // apply
+    b.event(1374); // undo
+    expect(b.server(1374)).toBe(true); // undo's refresh prop
+    expect(b.server(1373)).toBe(false); // apply's late refresh prop
+    expect(b.shown).toBe(1374);
+    expect(b.server(1374)).toBe(true);
+  });
+
+  it("adopts external counts and then ignores earlier ones", () => {
+    const b = badge(1374);
+    b.event(1373);
+    expect(b.server(1200)).toBe(true); // external change wins
+    expect(b.server(1373)).toBe(false);
+    expect(b.server(1374)).toBe(false);
+    expect(b.shown).toBe(1200);
+  });
+
+  it("starts from an unknown count and adopts the first server value", () => {
+    const b = badge(null);
+    expect(b.server(42)).toBe(true);
+    expect(b.shown).toBe(42);
+    b.event(41);
+    expect(b.server(42)).toBe(false);
   });
 });
 
