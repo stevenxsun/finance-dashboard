@@ -13,6 +13,7 @@ import {
 import { buildTabHref } from "@/lib/shared-filters";
 
 const LINKS = [
+  { href: "/", label: "Overview" },
   { href: "/review", label: "Review" },
   { href: "/import", label: "Import" },
   { href: "/settings", label: "Settings" },
@@ -91,7 +92,13 @@ export default function Nav({ uncategorisedCount = null }: { uncategorisedCount?
   return (
     <header className="border-b border-neutral-200 dark:border-neutral-800">
       <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center gap-2 px-4 py-3">
-        <span className="mr-2 font-semibold">Finance Dashboard</span>
+        <Link
+          href={buildTabHref("/", currentParams)}
+          className="mr-2 font-semibold hover:underline"
+          aria-label="Finance Dashboard home"
+        >
+          Finance Dashboard
+        </Link>
         <nav className="flex flex-wrap gap-1">
           {LINKS.map((link) => (
             <Link
