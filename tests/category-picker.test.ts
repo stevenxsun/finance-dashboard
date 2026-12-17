@@ -5,6 +5,8 @@ import {
   groupCategories,
   isNewCategoryName,
   moveHighlight,
+  scrollTopToReveal,
+  shouldCloseOnScroll,
   type PickerCategory,
 } from "@/lib/category-picker";
 
@@ -74,6 +76,33 @@ describe("moveHighlight", () => {
 
   it("returns -1 when there are no options", () => {
     expect(moveHighlight(-1, 1, 0)).toBe(-1);
+  });
+});
+
+describe("shouldCloseOnScroll", () => {
+  it("never closes for scrolls inside the popover list", () => {
+    expect(shouldCloseOnScroll(true)).toBe(false);
+  });
+
+  it("closes for page/container scrolls outside the popover", () => {
+    expect(shouldCloseOnScroll(false)).toBe(true);
+  });
+});
+
+describe("scrollTopToReveal", () => {
+  it("leaves scrollTop unchanged when the item is fully visible", () => {
+    expect(scrollTopToReveal(100, 288, 150, 30)).toBe(100);
+    expect(scrollTopToReveal(0, 288, 0, 30)).toBe(0);
+    expect(scrollTopToReveal(0, 288, 258, 30)).toBe(0); // bottom edge exactly visible
+  });
+
+  it("scrolls up to the item top when it is above the viewport", () => {
+    expect(scrollTopToReveal(100, 288, 40, 30)).toBe(40);
+  });
+
+  it("scrolls down just enough when the item is below the viewport", () => {
+    expect(scrollTopToReveal(0, 288, 300, 30)).toBe(42); // 300 + 30 - 288
+    expect(scrollTopToReveal(100, 288, 380, 30)).toBe(122);
   });
 });
 

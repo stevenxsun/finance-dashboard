@@ -7,6 +7,8 @@ import {
   groupCategories,
   isNewCategoryName,
   moveHighlight,
+  scrollTopToReveal,
+  shouldCloseOnScroll,
   type PickerCategory,
 } from "@/lib/category-picker";
 import { FLOW_TYPE_BADGE_CLASSES, FLOW_TYPE_LABELS, FLOW_TYPE_SHORT_LABELS } from "@/lib/flow-types";
@@ -81,24 +83,41 @@ export default function CategoryPicker({
     function onDocMouseDown(e: MouseEvent) {
       if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) close();
     }
-    function onScrollOrResize() {
+    function onScroll(e: Event) {
+      // Capture-phase window scroll fires for every scrollable
+      // descendant, including this popover's own list. Scrolling the
+      // list must scroll it, not close the dropdown — only scrolls
+      // originating outside the popover close it.
+      const within =
+        listRef.current !== null &&
+        e.target instanceof Node &&
+        listRef.current.contains(e.target);
+      if (shouldCloseOnScroll(within)) close();
+    }
+    function onResize() {
       close();
     }
     document.addEventListener("mousedown", onDocMouseDown);
-    window.addEventListener("resize", onScrollOrResize);
-    window.addEventListener("scroll", onScrollOrResize, true);
+    window.addEventListener("resize", onResize);
+    window.addEventListener("scroll", onScroll, true);
     return () => {
       document.removeEventListener("mousedown", onDocMouseDown);
-      window.removeEventListener("resize", onScrollOrResize);
-      window.removeEventListener("scroll", onScrollOrResize, true);
+      window.removeEventListener("resize", onResize);
+      window.removeEventListener("scroll", onScroll, true);
     };
   }, [open ]);
 
   useEffect(() => {
     if (highlight < 0 || !listRef.current) return;
-    listRef.current
-      .querySelector(`[data-option-index="${highlight}"]`)
-      ?.scrollIntoView({ block: "nearest" });
+    const list = listRef.current;
+    const item = list.querySelector<HTMLElement>(`[data-option-index="${highlight}"]`);
+    if (!item) return;
+    // Adjust only the list's own scrollTop (scrollIntoView could
+    // scroll page ancestors too, detaching the fixed popover).
+    const listRect = list.getBoundingClientRect();
+    const itemRect = item.getBoundingClientRect();
+    const itemTop = itemRect.top - listRect.top + list.scrollTop;
+    list.scrollTop = scrollTopToReveal(list.scrollTop, list.clientHeight, itemTop, itemRect.height);
   }, [highlight]);
 
   function onKeyDown(e: React.KeyboardEvent) {
@@ -151,7 +170,7 @@ export default function CategoryPicker({
           role="listbox"
           aria-label="Categories"
           style={{ top: rect.top, left: rect.left, width: rect.width }}
-          className="fixed z-50 max-h-72 overflow-y-auto rounded-md border border-neutral-300 bg-white shadow-lg dark:border-neutral-700 dark:bg-neutral-900"
+          className="fixed z-50 max-h-72 overflow-y-auto overscroll-contain rounded-md border border-neutral-300 bg-white shadow-lg dark:border-neutral-700 dark:bg-neutral-900"
         >
           {groups.map((group) => (
             <div key={group.flowType ?? "all"}>

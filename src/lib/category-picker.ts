@@ -45,6 +45,38 @@ export function moveHighlight(current: number, delta: number, count: number): nu
   return (current + delta + count) % count;
 }
 
+/**
+ * Whether a scroll event should close the popover. Scrolling inside
+ * the popover's own list must never close it (the window capture-phase
+ * scroll listener otherwise fires for the list's own scrolling and
+ * the dropdown vanishes instead of scrolling); page/container scroll
+ * outside the popover closes it so the fixed popover cannot detach
+ * from its anchor.
+ */
+export function shouldCloseOnScroll(withinPopover: boolean): boolean {
+  return !withinPopover;
+}
+
+/**
+ * scrollTop that keeps an item visible inside the list viewport
+ * ("nearest" semantics): unchanged when the item is already fully
+ * visible, otherwise the minimum adjustment. Used instead of
+ * scrollIntoView, which can also scroll page ancestors and trip the
+ * close-on-page-scroll behaviour during keyboard navigation.
+ */
+export function scrollTopToReveal(
+  scrollTop: number,
+  viewportHeight: number,
+  itemTop: number,
+  itemHeight: number,
+): number {
+  if (itemTop < scrollTop) return itemTop;
+  if (itemTop + itemHeight > scrollTop + viewportHeight) {
+    return itemTop + itemHeight - viewportHeight;
+  }
+  return scrollTop;
+}
+
 /** True when the typed text would create a new category. */
 export function isNewCategoryName(categories: PickerCategory[], text: string): boolean {
   const t = text.trim();
