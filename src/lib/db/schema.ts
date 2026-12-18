@@ -92,12 +92,15 @@ export const merchantRules = pgTable(
       .notNull()
       .references(() => accounts.id),
     merchantKey: text("merchant_key").notNull(),
+    // Pattern rules key on merchantPatternKey (reference numbers etc.
+    // stripped) and match every variant; exact rules win over them.
+    isPattern: boolean("is_pattern").notNull().default(false),
     categoryId: uuid("category_id")
       .notNull()
       .references(() => categories.id),
     source: text("source").notNull().default("manual"),
   },
-  (t) => [uniqueIndex("merchant_rules_account_key_uidx").on(t.accountId, t.merchantKey)],
+  (t) => [uniqueIndex("merchant_rules_account_key_pattern_uidx").on(t.accountId, t.merchantKey, t.isPattern)],
 );
 
 export const categoryEdits = pgTable(

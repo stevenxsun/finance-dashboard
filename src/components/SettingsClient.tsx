@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { FLOW_TYPES, FLOW_TYPE_LABELS, type FlowType } from "@/lib/flow-types";
 
 interface Category { id: string; name: string; isCustom: boolean; flowType: FlowType }
-interface Rule { id: string; merchantKey: string; source: string; accountName: string; categoryName: string }
+interface Rule { id: string; merchantKey: string; isPattern: boolean; source: string; accountName: string; categoryName: string }
 
 export default function SettingsClient({ categories, rules }: { categories: Category[]; rules: Rule[] }) {
   const router = useRouter();
@@ -154,7 +154,17 @@ export default function SettingsClient({ categories, rules }: { categories: Cate
             <tbody>
               {rules.map((r) => (
                 <tr key={r.id} className="border-t border-neutral-100 dark:border-neutral-800">
-                  <td className="py-1.5">{r.merchantKey}</td>
+                  <td className="py-1.5">
+                    {r.merchantKey}
+                    {r.isPattern && (
+                      <span
+                        className="ml-2 rounded-full border border-purple-400 px-1.5 py-0.5 text-[10px] font-medium text-purple-600 dark:border-purple-600 dark:text-purple-300"
+                        title="Pattern rule: matches every reference-number variant of this merchant"
+                      >
+                        Pattern
+                      </span>
+                    )}
+                  </td>
                   <td>{r.accountName}</td>
                   <td>{r.categoryName}</td>
                   <td>{r.source}</td>

@@ -79,7 +79,7 @@ export default function CategoryEditor({ transactionId, currentCategory, origina
       </div>
       <label className="flex items-center gap-1 text-xs text-neutral-500">
         <input type="checkbox" checked={scope === "merchant"} onChange={(e) => setScope(e.target.checked ? "merchant" : "single")} />
-        Apply to all “{merchant}” on this account
+        Apply to all “{merchant}” and its reference-number variants on this account
       </label>
       {edited && <p className="text-xs text-amber-600">Edited · original: {originalCategory}</p>}
       {message && editorMessageVisible(message.forCategory, currentCategory) && (

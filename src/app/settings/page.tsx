@@ -37,7 +37,7 @@ export default async function SettingsPage() {
         </section>
         <SettingsClient
           categories={cats.map((c) => ({ id: c.id, name: c.name, isCustom: c.isCustom, flowType: c.flowType }))}
-          rules={rules.map((r) => ({ id: r.id, merchantKey: r.merchantKey, source: r.source, accountName: r.accountName, categoryName: r.categoryName }))}
+          rules={rules.map((r) => ({ id: r.id, merchantKey: r.merchantKey, isPattern: r.isPattern, source: r.source, accountName: r.accountName, categoryName: r.categoryName }))}
         />
       </div>
     );

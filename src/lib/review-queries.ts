@@ -6,6 +6,7 @@ import { listCategories } from "./queries";
 import {
   attachSuggestions,
   buildEvidence,
+  buildPatternEvidence,
   groupUncategorised,
   queueTotals,
   sortQueue,
@@ -87,7 +88,10 @@ export async function getReviewData(sort: QueueSort): Promise<ReviewData> {
     categoryName: r.categoryName,
     count: r.n,
   }));
-  const items = sortQueue(attachSuggestions(groupUncategorised(rows), buildEvidence(evidence)), sort);
+  const items = sortQueue(
+    attachSuggestions(groupUncategorised(rows), buildEvidence(evidence), buildPatternEvidence(evidence)),
+    sort,
+  );
   return {
     items,
     totals: queueTotals(items),

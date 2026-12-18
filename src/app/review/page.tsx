@@ -5,7 +5,7 @@ import ReviewRowAssign from "@/components/ReviewRowAssign";
 import UndoButton from "@/components/UndoButton";
 import { DatabaseNotConfiguredError } from "@/lib/db/client";
 import { formatMoney, formatSigned } from "@/lib/format";
-import { merchantKey } from "@/lib/merchant";
+import { merchantPatternKey } from "@/lib/merchant-pattern";
 import { parseQueueSort, type QueueSort } from "@/lib/review-queue";
 import { getReviewCategories, getReviewData, getUncategorisedTransactionsPage } from "@/lib/review-queries";
 
@@ -47,9 +47,10 @@ export default async function ReviewPage({
     const pageHref = (p: number) => `/review?mode=transactions&sort=${sort}&page=${p}`;
     const totalPages = txPage ? Math.max(1, Math.ceil(txPage.total / txPage.pageSize)) : 1;
 
-    // Suggestions for the flat list come from the merchant queue items.
+    // Suggestions for the flat list come from the merchant queue items,
+    // keyed by pattern key like the queue itself.
     const suggestionByKey = new Map(items.map((i) => [i.key, i.suggestion?.categoryName ?? null]));
-    const suggestionForMerchant = (merchant: string) => suggestionByKey.get(merchantKey(merchant)) ?? null;
+    const suggestionForMerchant = (merchant: string) => suggestionByKey.get(merchantPatternKey(merchant)) ?? null;
 
     // In merchant mode the heading + totals line are rendered by
     // ReviewClient from its local queue state, so they update in the same

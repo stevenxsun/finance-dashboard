@@ -29,6 +29,13 @@
       "when": 1797502256499,
       "tag": "0003_mortgage_flow_type",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797593082494,
+      "tag": "0004_merchant_pattern_rules",
+      "breakpoints": true
     }
   ]
 }

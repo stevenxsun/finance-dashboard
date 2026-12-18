@@ -46,6 +46,41 @@ describe("suggestCategory", () => {
     const r = row({ merchant: "MYSTERY SHOP", description: "Mystery" });
     expect(suggestCategory(r, [], categories)).toEqual({ category: "Uncategorised", source: "uncategorised" });
   });
+
+  it("matches a pattern rule across reference-number variants", () => {
+    const patternRules: RuleLike[] = [
+      { accountSlug: "offset", merchantKey: "TRANSFERREFERENCE", categoryName: "Entertainment", isPattern: true },
+    ];
+    const r = row({ merchant: "TRANSFERREFERENCE716018713", description: "TRANSFERREFERENCE716018713" });
+    expect(suggestCategory(r, patternRules, categories)).toEqual({ category: "Entertainment", source: "rule-pattern" });
+    const r2 = row({ merchant: "TRANSFERREFERENCE714031288", description: "TRANSFERREFERENCE714031288" });
+    expect(suggestCategory(r2, patternRules, categories).source).toBe("rule-pattern");
+  });
+
+  it("prefers an exact rule over a pattern rule", () => {
+    const both: RuleLike[] = [
+      { accountSlug: "offset", merchantKey: "TRANSFERREFERENCE", categoryName: "Entertainment", isPattern: true },
+      { accountSlug: "offset", merchantKey: "TRANSFERREFERENCE716018713", categoryName: "Groceries & Supermarkets" },
+    ];
+    const r = row({ merchant: "TRANSFERREFERENCE716018713", description: "TRANSFERREFERENCE716018713" });
+    expect(suggestCategory(r, both, categories)).toEqual({ category: "Groceries & Supermarkets", source: "rule" });
+  });
+
+  it("does not apply pattern rules from another account", () => {
+    const patternRules: RuleLike[] = [
+      { accountSlug: "coles", merchantKey: "TRANSFERREFERENCE", categoryName: "Entertainment", isPattern: true },
+    ];
+    const r = row({ merchant: "TRANSFERREFERENCE716018713", description: "TRANSFERREFERENCE716018713" });
+    expect(suggestCategory(r, patternRules, categories).source).toBe("uncategorised");
+  });
+
+  it("pattern rules do not leak into the description-contains step", () => {
+    const patternRules: RuleLike[] = [
+      { accountSlug: "offset", merchantKey: "FAKE GROCER", categoryName: "Groceries & Supermarkets", isPattern: true },
+    ];
+    const r = row({ merchant: "SOMETHING ELSE", description: "EFTPOS FAKE GROCER STORE" });
+    expect(suggestCategory(r, patternRules, categories).source).not.toBe("rule-contains");
+  });
 });
 
 describe("balanceWarnings", () => {

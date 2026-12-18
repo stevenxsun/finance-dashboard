@@ -391,6 +391,7 @@ export async function listMerchantRules() {
     .select({
       id: merchantRules.id,
       merchantKey: merchantRules.merchantKey,
+      isPattern: merchantRules.isPattern,
       source: merchantRules.source,
       accountSlug: accounts.slug,
       accountName: accounts.name,

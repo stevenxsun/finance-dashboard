@@ -41,6 +41,7 @@ async function loadRulesAndCategories() {
     .select({
       accountSlug: accounts.slug,
       merchantKey: merchantRules.merchantKey,
+      isPattern: merchantRules.isPattern,
       categoryName: categories.name,
     })
     .from(merchantRules)

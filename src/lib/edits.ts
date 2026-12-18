@@ -3,7 +3,56 @@ import { and, desc, eq, inArray } from "drizzle-orm";
 import { getDb } from "./db/client";
 import { accounts, categories, categoryEdits, merchantRules, transactions } from "./db/schema";
 import { defaultFlowTypeForCategoryName, type FlowType } from "./flow-types";
-import { merchantKey } from "./merchant";
+import {
+  exactRuleMatchesPattern,
+  matchesPatternScope,
+  merchantPatternKey,
+  planMerchantRuleRestore,
+  ruleForMerchantEdit,
+  type RuleIdentity,
+} from "./merchant-pattern";
+
+/** Insert or update a merchant rule (exact or pattern) for an account. */
+async function upsertMerchantRule(accountId: string, identity: RuleIdentity, categoryId: string): Promise<void> {
+  const db = getDb();
+  await db
+    .insert(merchantRules)
+    .values({ accountId, merchantKey: identity.key, isPattern: identity.isPattern, categoryId, source: "manual" })
+    .onConflictDoUpdate({
+      target: [merchantRules.accountId, merchantRules.merchantKey, merchantRules.isPattern],
+      set: { categoryId, source: "manual" },
+    });
+}
+
+/**
+ * Point every exact rule under a pattern at a category, so future
+ * imports of any variant agree with a pattern-scope edit (exact rules
+ * otherwise win over the pattern rule at match time).
+ */
+async function alignExactRulesToPattern(accountId: string, patternKey: string, categoryId: string): Promise<void> {
+  const db = getDb();
+  const rules = await db
+    .select({ id: merchantRules.id, merchantKey: merchantRules.merchantKey })
+    .from(merchantRules)
+    .where(and(eq(merchantRules.accountId, accountId), eq(merchantRules.isPattern, false)));
+  for (const rule of rules) {
+    if (!exactRuleMatchesPattern(rule.merchantKey, patternKey)) continue;
+    await db.update(merchantRules).set({ categoryId, source: "manual" }).where(eq(merchantRules.id, rule.id));
+  }
+}
+
+/** Delete every exact rule under a pattern (undo of an ambiguous group). */
+async function deleteExactRulesForPattern(accountId: string, patternKey: string): Promise<void> {
+  const db = getDb();
+  const rules = await db
+    .select({ id: merchantRules.id, merchantKey: merchantRules.merchantKey })
+    .from(merchantRules)
+    .where(and(eq(merchantRules.accountId, accountId), eq(merchantRules.isPattern, false)));
+  for (const rule of rules) {
+    if (!exactRuleMatchesPattern(rule.merchantKey, patternKey)) continue;
+    await db.delete(merchantRules).where(eq(merchantRules.id, rule.id));
+  }
+}
 
 export interface CategoryRef {
   id: string;
@@ -94,24 +143,21 @@ export async function applyCategoryEdit(params: {
     return { changed, groupId, categoryName: category.name };
   }
 
-  // Merchant scope: all transactions for this merchant on this account,
-  // except those with a single override. Upsert the merchant rule.
-  const key = merchantKey(tx.merchant);
+  // Merchant scope: all transactions matching this merchant's pattern
+  // on this account (reference-number variants included), except those
+  // with a single override. Upsert the pattern rule (an exact rule for
+  // digit-only merchants) and align exact rules under the pattern.
+  const identity = ruleForMerchantEdit(tx.merchant);
   const candidates = await db
     .select({ id: transactions.id, merchant: transactions.merchant, hasSingleOverride: transactions.hasSingleOverride })
     .from(transactions)
     .where(eq(transactions.accountId, tx.accountId));
   const targetIds = candidates
-    .filter((c) => merchantKey(c.merchant) === key && !c.hasSingleOverride)
+    .filter((c) => matchesPatternScope(c.merchant, identity.key) && !c.hasSingleOverride)
     .map((c) => c.id);
 
-  await db
-    .insert(merchantRules)
-    .values({ accountId: tx.accountId, merchantKey: key, categoryId: category.id, source: "manual" })
-    .onConflictDoUpdate({
-      target: [merchantRules.accountId, merchantRules.merchantKey],
-      set: { categoryId: category.id, source: "manual" },
-    });
+  await upsertMerchantRule(tx.accountId, identity, category.id);
+  if (identity.isPattern) await alignExactRulesToPattern(tx.accountId, identity.key, category.id);
 
   const changed = await applyToTransactions(targetIds, category.id, category.flowType, "merchant", groupId, false);
   return { changed, groupId, categoryName: category.name };
@@ -133,19 +179,22 @@ export interface ReviewMerchantEditResult extends EditResult {
 
 /**
  * Review-queue merchant apply: categorise every Uncategorised transaction
- * of a merchant (matched by normalised key, across all accounts) in one
- * edit group, upserting the merchant rule per account so future imports
- * match. Rows with a single override are respected (skipped), exactly as
- * merchant-scope edits treat them. Already-categorised rows of the
- * merchant are not touched — the queue's contract is its N uncategorised
- * rows. One groupId across accounts means one Undo reverses the lot.
+ * of a merchant pattern (matched by pattern key, across all accounts) in
+ * one edit group, upserting the pattern rule per account so future
+ * imports of any reference-number variant match. Rows with a single
+ * override are respected (skipped), exactly as merchant-scope edits
+ * treat them. Already-categorised rows of the pattern are not touched —
+ * the queue's contract is its N uncategorised rows. One groupId across
+ * accounts means one Undo reverses the lot.
  */
 export async function applyReviewMerchantEdit(params: {
   merchantKeyValue: string;
   categoryName: string;
 }): Promise<ReviewMerchantEditResult> {
   const db = getDb();
-  const key = merchantKey(params.merchantKeyValue);
+  // The queue sends the group's pattern key; recomputing the pattern of
+  // it is idempotent, and also maps a legacy exact key to its pattern.
+  const patternKey = merchantPatternKey(params.merchantKeyValue);
   const uncat = await db.select().from(categories).where(eq(categories.name, "Uncategorised")).limit(1);
   if (!uncat[0]) throw new Error("Uncategorised category not found");
   const category = await getOrCreateCategory(params.categoryName);
@@ -164,20 +213,16 @@ export async function applyReviewMerchantEdit(params: {
     .from(transactions)
     .innerJoin(accounts, eq(transactions.accountId, accounts.id))
     .where(eq(transactions.categoryId, uncat[0].id));
-  const group = candidates.filter((c) => merchantKey(c.merchant) === key);
+  const group = candidates.filter((c) => matchesPatternScope(c.merchant, patternKey));
   if (group.length === 0) throw new Error("No uncategorised transactions for this merchant");
   const targets = group.filter((c) => !c.hasSingleOverride);
   const skippedOverride = group.length - targets.length;
 
+  const identity = ruleForMerchantEdit(group[0].merchant);
   const accountIds = [...new Set(group.map((c) => c.accountId))];
   for (const accountId of accountIds) {
-    await db
-      .insert(merchantRules)
-      .values({ accountId, merchantKey: key, categoryId: category.id, source: "manual" })
-      .onConflictDoUpdate({
-        target: [merchantRules.accountId, merchantRules.merchantKey],
-        set: { categoryId: category.id, source: "manual" },
-      });
+    await upsertMerchantRule(accountId, identity, category.id);
+    if (identity.isPattern) await alignExactRulesToPattern(accountId, identity.key, category.id);
   }
 
   const groupId = randomUUID();
@@ -277,8 +322,10 @@ export async function undoLastEdit(): Promise<{ changed: number; groupId: string
     changed += 1;
   }
   // If the undone group was a merchant edit, restore each affected
-  // (account, merchant) rule to its previous category when that account's
-  // edits shared one previous category; otherwise delete the rule.
+  // (account, pattern) rule: when the group's edits for that pattern
+  // shared one previous category the rule goes back to it (exact rules
+  // under the pattern are realigned too); otherwise the prior rule
+  // state cannot be reconstructed and the rules are deleted.
   // Review-queue merchant edits span accounts under one group, so this
   // runs per account rather than only for the first edit's account.
   if (group[0]?.scope === "merchant" && changed > 0) {
@@ -288,33 +335,27 @@ export async function undoLastEdit(): Promise<{ changed: number; groupId: string
       .from(transactions)
       .where(inArray(transactions.id, txIds));
     const txById = new Map(txRows.map((t) => [t.id, t]));
-    const prevByAccountKey = new Map<string, { accountId: string; key: string; prevIds: Set<string> }>();
-    for (const edit of group) {
-      const tx = txById.get(edit.transactionId);
-      if (!tx) continue;
-      const key = merchantKey(tx.merchant);
-      const mapKey = `${tx.accountId}|${key}`;
-      let entry = prevByAccountKey.get(mapKey);
-      if (!entry) {
-        entry = { accountId: tx.accountId, key, prevIds: new Set() };
-        prevByAccountKey.set(mapKey, entry);
-      }
-      entry.prevIds.add(edit.prevCategoryId);
-    }
-    for (const { accountId, key, prevIds } of prevByAccountKey.values()) {
-      if (prevIds.size === 1) {
-        const [prevId] = [...prevIds];
-        await db
-          .insert(merchantRules)
-          .values({ accountId, merchantKey: key, categoryId: prevId, source: "manual" })
-          .onConflictDoUpdate({
-            target: [merchantRules.accountId, merchantRules.merchantKey],
-            set: { categoryId: prevId, source: "manual" },
-          });
+    const plan = planMerchantRuleRestore(
+      group.flatMap((edit) => {
+        const tx = txById.get(edit.transactionId);
+        return tx ? [{ accountId: tx.accountId, merchant: tx.merchant, prevCategoryId: edit.prevCategoryId }] : [];
+      }),
+    );
+    for (const entry of plan) {
+      if (entry.action === "set" && entry.categoryId) {
+        await upsertMerchantRule(entry.accountId, { key: entry.key, isPattern: entry.isPattern }, entry.categoryId);
+        if (entry.isPattern) await alignExactRulesToPattern(entry.accountId, entry.key, entry.categoryId);
       } else {
         await db
           .delete(merchantRules)
-          .where(and(eq(merchantRules.accountId, accountId), eq(merchantRules.merchantKey, key)));
+          .where(
+            and(
+              eq(merchantRules.accountId, entry.accountId),
+              eq(merchantRules.merchantKey, entry.key),
+              eq(merchantRules.isPattern, entry.isPattern),
+            ),
+          );
+        if (entry.isPattern) await deleteExactRulesForPattern(entry.accountId, entry.key);
       }
     }
   }

@@ -384,8 +384,15 @@ export default function ReviewClient({ items, categories, totals: initialTotals,
               <h2 className="truncate text-lg font-semibold">{current.displayName}</h2>
               <p className="text-xs text-neutral-500">
                 {current.count.toLocaleString()} transaction(s) · {current.minDate} → {current.maxDate}
+                {current.variantCount > 1 ? ` · ${current.variantCount.toLocaleString()} variants` : ""}
                 {skippedSet.has(current.key) ? " · skipped this session" : ""}
               </p>
+              {current.variantCount > 1 && (
+                <p className="truncate text-xs text-neutral-400" title={current.variantNames.join("\n")}>
+                  {current.variantNames.slice(0, 3).join(" · ")}
+                  {current.variantNames.length > 3 ? ` · +${current.variantNames.length - 3} more` : ""}
+                </p>
+              )}
             </div>
             <div className="ml-auto flex gap-1">
               <button
@@ -423,8 +430,18 @@ export default function ReviewClient({ items, categories, totals: initialTotals,
           {current.suggestion && (
             <div className="mt-3 flex flex-wrap items-center gap-2 rounded-md border border-green-300 bg-green-50 p-3 text-sm dark:border-green-800 dark:bg-green-950">
               <span>
-                Suggested: <strong>{current.suggestion.categoryName}</strong> (based on{" "}
-                {current.suggestion.evidenceCount} categorised row(s) for “{current.suggestion.evidenceMerchant}”)
+                Suggested: <strong>{current.suggestion.categoryName}</strong>{" "}
+                {current.suggestion.match === "pattern" ? (
+                  <>
+                    (based on {current.suggestion.evidenceCount} categorised row(s) matching this merchant pattern,
+                    e.g. “{current.suggestion.evidenceMerchant}”)
+                  </>
+                ) : (
+                  <>
+                    (based on {current.suggestion.evidenceCount} categorised row(s) for “
+                    {current.suggestion.evidenceMerchant}”)
+                  </>
+                )}
               </span>
               <button
                 onClick={() => applyMerchant(current.suggestion!.categoryName)}
@@ -607,6 +624,7 @@ export default function ReviewClient({ items, categories, totals: initialTotals,
                 </span>
                 <span className={`flex items-center gap-1 text-xs ${item.key === current?.key ? "" : "text-neutral-500"}`}>
                   {item.count.toLocaleString()} txn · {item.maxDate}
+                  {item.variantCount > 1 && <span>· {item.variantCount} variants</span>}
                   {item.suggestion && <span className="rounded-full border border-green-500 px-1 text-[10px]">suggested</span>}
                   {skippedSet.has(item.key) && <span className="rounded-full border border-amber-500 px-1 text-[10px]">skipped</span>}
                 </span>

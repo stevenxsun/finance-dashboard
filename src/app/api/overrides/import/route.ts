@@ -8,6 +8,7 @@ import { accounts, categories, categoryEdits, merchantRules, transactions } from
 import { getOrCreateCategory } from "@/lib/edits";
 import { FLOW_TYPES } from "@/lib/flow-types";
 import { merchantKey } from "@/lib/merchant";
+import { matchesPatternScope } from "@/lib/merchant-pattern";
 
 const schema = z.object({
   version: z.number(),
@@ -17,7 +18,15 @@ const schema = z.object({
     .default([]),
   categoryFlowTypes: z.record(z.string(), z.enum(FLOW_TYPES)).default({}),
   merchantRules: z
-    .array(z.object({ accountSlug: z.string(), merchantKey: z.string(), categoryName: z.string() }))
+    .array(
+      z.object({
+        accountSlug: z.string(),
+        merchantKey: z.string(),
+        // Absent in exports from before pattern rules existed.
+        isPattern: z.boolean().optional().default(false),
+        categoryName: z.string(),
+      }),
+    )
     .default([]),
   singleOverrides: z
     .array(z.object({ sourceHash: z.string(), categoryName: z.string() }))
@@ -58,9 +67,15 @@ export async function POST(request: NextRequest) {
       const category = await getOrCreateCategory(rule.categoryName);
       await db
         .insert(merchantRules)
-        .values({ accountId: account.id, merchantKey: rule.merchantKey, categoryId: category.id, source: "import" })
+        .values({
+          accountId: account.id,
+          merchantKey: rule.merchantKey,
+          isPattern: rule.isPattern,
+          categoryId: category.id,
+          source: "import",
+        })
         .onConflictDoUpdate({
-          target: [merchantRules.accountId, merchantRules.merchantKey],
+          target: [merchantRules.accountId, merchantRules.merchantKey, merchantRules.isPattern],
           set: { categoryId: category.id, source: "import" },
         });
       const candidates = await db
@@ -68,7 +83,10 @@ export async function POST(request: NextRequest) {
         .from(transactions)
         .where(eq(transactions.accountId, account.id));
       for (const tx of candidates) {
-        if (merchantKey(tx.merchant) !== rule.merchantKey || tx.hasSingleOverride || tx.categoryId === category.id) continue;
+        const matches = rule.isPattern
+          ? matchesPatternScope(tx.merchant, rule.merchantKey)
+          : merchantKey(tx.merchant) === rule.merchantKey;
+        if (!matches || tx.hasSingleOverride || tx.categoryId === category.id) continue;
         await db
           .update(transactions)
           .set({ categoryId: category.id, isInternal: category.flowType === "internal", updatedAt: new Date() })

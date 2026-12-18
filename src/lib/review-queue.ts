@@ -1,6 +1,7 @@
 import { formatMoney } from "./format";
 import { UNCATEGORISED } from "./holistic";
 import { merchantKey } from "./merchant";
+import { isUsablePatternKey, merchantPatternKey } from "./merchant-pattern";
 
 /**
  * Pure logic for the Uncategorised review queue (/review): grouping
@@ -41,10 +42,14 @@ export interface QueueAccount {
 }
 
 export interface MerchantQueueItem {
-  /** Normalised merchant key (same key merchant_rules use). */
+  /** Pattern key grouping every reference-number variant of the merchant. */
   key: string;
   /** Most common raw merchant string in the group. */
   displayName: string;
+  /** Distinct exact merchant keys folded into this pattern group. */
+  variantCount: number;
+  /** Distinct raw merchant strings in the group, most frequent first. */
+  variantNames: string[];
   count: number;
   debitCents: number;
   creditCents: number;
@@ -73,11 +78,14 @@ function byDateDesc(a: ReviewTxRow, b: ReviewTxRow): number {
   return b.date.localeCompare(a.date) || b.id.localeCompare(a.id);
 }
 
-/** Group uncategorised rows by normalised merchant key (across accounts). */
+/**
+ * Group uncategorised rows by merchant pattern key (across accounts), so
+ * reference-number variants of one merchant form a single queue item.
+ */
 export function groupUncategorised(rows: ReviewTxRow[]): MerchantQueueItem[] {
   const groups = new Map<string, ReviewTxRow[]>();
   for (const row of rows) {
-    const key = merchantKey(row.merchant);
+    const key = merchantPatternKey(row.merchant);
     const list = groups.get(key);
     if (list) list.push(row);
     else groups.set(key, [row]);
@@ -87,12 +95,14 @@ export function groupUncategorised(rows: ReviewTxRow[]): MerchantQueueItem[] {
   for (const [key, list] of groups) {
     const sorted = [...list].sort(byDateDesc);
     const nameCounts = new Map<string, number>();
+    const exactKeys = new Set<string>();
     const accountCounts = new Map<string, QueueAccount>();
     let debitCents = 0;
     let creditCents = 0;
     let overrideCount = 0;
     for (const row of list) {
       nameCounts.set(row.merchant, (nameCounts.get(row.merchant) ?? 0) + 1);
+      exactKeys.add(merchantKey(row.merchant));
       const acct = accountCounts.get(row.accountSlug);
       if (acct) acct.count += 1;
       else accountCounts.set(row.accountSlug, { slug: row.accountSlug, name: row.accountName, count: 1 });
@@ -100,11 +110,16 @@ export function groupUncategorised(rows: ReviewTxRow[]): MerchantQueueItem[] {
       else creditCents += row.amountCents;
       if (row.hasSingleOverride) overrideCount += 1;
     }
-    const displayName = [...nameCounts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0][0];
+    const variantNames = [...nameCounts.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .map(([name]) => name);
+    const displayName = variantNames[0];
     const dates = list.map((r) => r.date).sort();
     items.push({
       key,
       displayName,
+      variantCount: exactKeys.size,
+      variantNames,
       count: list.length,
       debitCents,
       creditCents,
@@ -463,17 +478,29 @@ export interface Suggestion {
   evidenceMerchant: string;
   /** Categorised rows supporting the suggested category. */
   evidenceCount: number;
-  /** All categorised rows for that variant. */
+  /** All categorised rows for that variant (or pattern, for pattern matches). */
   totalEvidence: number;
-  match: "exact" | "contains" | "tokens";
+  match: "exact" | "pattern" | "contains" | "tokens";
 }
 
 /** Aggregate categorised (merchant, category, count) rows by merchant key. */
 export function buildEvidence(rows: EvidenceRow[]): MerchantEvidence[] {
+  return buildEvidenceBy(rows, merchantKey);
+}
+
+/**
+ * Aggregate categorised rows by pattern key, so every reference-number
+ * variant of a merchant contributes to one evidence pool.
+ */
+export function buildPatternEvidence(rows: EvidenceRow[]): MerchantEvidence[] {
+  return buildEvidenceBy(rows, merchantPatternKey);
+}
+
+function buildEvidenceBy(rows: EvidenceRow[], keyOf: (merchant: string) => string): MerchantEvidence[] {
   const byKey = new Map<string, MerchantEvidence & { nameCounts: Map<string, number> }>();
   for (const row of rows) {
     if (row.categoryName === UNCATEGORISED || row.count <= 0) continue;
-    const key = merchantKey(row.merchant);
+    const key = keyOf(row.merchant);
     let ev = byKey.get(key);
     if (!ev) {
       ev = { key, displayName: row.merchant, total: 0, byCategory: {}, nameCounts: new Map() };
@@ -500,7 +527,7 @@ function stripped(key: string): string {
 }
 
 type MatchKind = Suggestion["match"];
-const MATCH_RANK: Record<MatchKind, number> = { exact: 3, contains: 2, tokens: 1 };
+const MATCH_RANK: Record<MatchKind, number> = { exact: 4, pattern: 3, contains: 2, tokens: 1 };
 
 function matchKind(targetKey: string, evidenceKey: string): MatchKind | null {
   if (targetKey === evidenceKey) return "exact";
@@ -520,43 +547,49 @@ function matchKind(targetKey: string, evidenceKey: string): MatchKind | null {
 }
 
 /**
- * Suggest a category for an uncategorised merchant from categorised
- * evidence: exact merchant-key matches first, then space-insensitive
- * containment, then strong token overlap. A suggestion is only made when
- * the evidence has a strict-majority category (at least 2 supporting rows,
- * or 1 for an exact key match). No evidence -> null, never a guess.
+ * Suggest a category for an uncategorised merchant pattern from
+ * categorised evidence: exact merchant-key matches first, then
+ * pattern-level evidence (categorised rows sharing the pattern key),
+ * then space-insensitive containment, then strong token overlap. A
+ * suggestion is only made when the evidence has a strict-majority
+ * category (at least 2 supporting rows, or 1 for an exact key match).
+ * No evidence -> null, never a guess.
  */
-export function suggestForMerchant(key: string, evidence: MerchantEvidence[]): Suggestion | null {
-  let best: (Suggestion & { rank: number }) | null = null;
-  for (const ev of evidence) {
-    const match = matchKind(key, ev.key);
-    if (!match) continue;
+export function suggestForMerchant(
+  key: string,
+  evidence: MerchantEvidence[],
+  patternEvidence: MerchantEvidence[] = [],
+): Suggestion | null {
+  const candidates: (Suggestion & { rank: number })[] = [];
+  const consider = (ev: MerchantEvidence, match: MatchKind) => {
     const ranked = Object.entries(ev.byCategory).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
     const [topCategory, topCount] = ranked[0];
     const tied = ranked.length > 1 && ranked[1][1] === topCount;
-    if (tied) continue;
+    if (tied) return;
     const strictMajority = topCount * 2 > ev.total;
     const enoughRows = topCount >= 2 || match === "exact";
-    if (!strictMajority || !enoughRows) continue;
-    const candidate = {
+    if (!strictMajority || !enoughRows) return;
+    candidates.push({
       categoryName: topCategory,
       evidenceMerchant: ev.displayName,
       evidenceCount: topCount,
       totalEvidence: ev.total,
       match,
       rank: MATCH_RANK[match],
-    };
-    if (
-      !best ||
-      candidate.rank > best.rank ||
-      (candidate.rank === best.rank && candidate.evidenceCount > best.evidenceCount) ||
-      (candidate.rank === best.rank &&
-        candidate.evidenceCount === best.evidenceCount &&
-        candidate.totalEvidence > best.totalEvidence)
-    ) {
-      best = candidate;
+    });
+  };
+  for (const ev of evidence) {
+    const match = matchKind(key, ev.key);
+    if (match) consider(ev, match);
+  }
+  if (isUsablePatternKey(key)) {
+    for (const ev of patternEvidence) {
+      if (ev.key === key) consider(ev, "pattern");
     }
   }
+  const best = candidates.sort(
+    (a, b) => b.rank - a.rank || b.evidenceCount - a.evidenceCount || b.totalEvidence - a.totalEvidence,
+  )[0];
   if (!best) return null;
   return {
     categoryName: best.categoryName,
@@ -568,6 +601,10 @@ export function suggestForMerchant(key: string, evidence: MerchantEvidence[]): S
 }
 
 /** Attach suggestions to queue items (mutates copies, returns new array). */
-export function attachSuggestions(items: MerchantQueueItem[], evidence: MerchantEvidence[]): MerchantQueueItem[] {
-  return items.map((item) => ({ ...item, suggestion: suggestForMerchant(item.key, evidence) }));
+export function attachSuggestions(
+  items: MerchantQueueItem[],
+  evidence: MerchantEvidence[],
+  patternEvidence: MerchantEvidence[] = [],
+): MerchantQueueItem[] {
+  return items.map((item) => ({ ...item, suggestion: suggestForMerchant(item.key, evidence, patternEvidence) }));
 }

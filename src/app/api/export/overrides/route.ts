@@ -20,6 +20,7 @@ export async function GET() {
       .select({
         accountSlug: accounts.slug,
         merchantKey: merchantRules.merchantKey,
+        isPattern: merchantRules.isPattern,
         categoryId: merchantRules.categoryId,
         source: merchantRules.source,
       })
@@ -35,6 +36,7 @@ export async function GET() {
       merchantRules: rules.map((r) => ({
         accountSlug: r.accountSlug,
         merchantKey: r.merchantKey,
+        isPattern: r.isPattern,
         categoryName: catName.get(r.categoryId) ?? "",
       })),
       singleOverrides: overrides

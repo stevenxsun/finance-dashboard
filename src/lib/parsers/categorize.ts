@@ -1,11 +1,14 @@
 import { UNCATEGORISED } from "../holistic";
 import { merchantKey, normalizeMerchant } from "../merchant";
+import { merchantPatternKey } from "../merchant-pattern";
 import type { ParsedRow } from "./types";
 
 export interface RuleLike {
   accountSlug: string;
   merchantKey: string;
   categoryName: string;
+  /** Pattern rules key on the pattern key and cover reference-number variants. */
+  isPattern?: boolean;
 }
 
 const KEYWORD_RULES: { keywords: string[]; category: string }[] = [
@@ -18,24 +21,30 @@ const KEYWORD_RULES: { keywords: string[]; category: string }[] = [
 
 /**
  * Auto-suggest a category for an uploaded row:
- * 1. merchant_rules exact match on normalized merchant
- * 2. description-contains rule match
- * 3. CSV category if it matches an existing category
- * 4. keyword rules
- * 5. 'Uncategorised'
+ * 1. exact merchant rule on the normalized merchant
+ * 2. pattern merchant rule on the pattern key (reference-number variants)
+ * 3. description-contains exact-rule match
+ * 4. CSV category if it matches an existing category
+ * 5. keyword rules
+ * 6. 'Uncategorised'
  */
 export function suggestCategory(
   row: Pick<ParsedRow, "accountSlug" | "merchant" | "description" | "csvCategory">,
   rules: RuleLike[],
   existingCategories: string[],
-): { category: string; source: "rule" | "rule-contains" | "csv" | "keyword" | "uncategorised" } {
+): { category: string; source: "rule" | "rule-pattern" | "rule-contains" | "csv" | "keyword" | "uncategorised" } {
   const key = merchantKey(row.merchant);
-  const exact = rules.find((r) => r.accountSlug === row.accountSlug && r.merchantKey === key);
+  const exact = rules.find((r) => r.accountSlug === row.accountSlug && !r.isPattern && r.merchantKey === key);
   if (exact) return { category: exact.categoryName, source: "rule" };
+
+  const patternKey = merchantPatternKey(row.merchant);
+  const pattern = rules.find((r) => r.accountSlug === row.accountSlug && r.isPattern && r.merchantKey === patternKey);
+  if (pattern) return { category: pattern.categoryName, source: "rule-pattern" };
 
   const normalizedDesc = normalizeMerchant(row.description);
   const contains = rules.find(
-    (r) => r.accountSlug === row.accountSlug && r.merchantKey.length >= 4 && normalizedDesc.includes(r.merchantKey),
+    (r) =>
+      r.accountSlug === row.accountSlug && !r.isPattern && r.merchantKey.length >= 4 && normalizedDesc.includes(r.merchantKey),
   );
   if (contains) return { category: contains.categoryName, source: "rule-contains" };
 

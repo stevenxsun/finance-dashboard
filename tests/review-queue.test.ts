@@ -3,6 +3,7 @@ import {
   applyMerchantOutcome,
   attachSuggestions,
   buildEvidence,
+  buildPatternEvidence,
   createCountSync,
   createQueueSync,
   firstVisibleKey,
@@ -88,6 +89,28 @@ describe("groupUncategorised", () => {
       tx({ merchant: "FAKE GROCER" }),
     ]);
     expect(items[0].displayName).toBe("FAKE GROCER VIC");
+  });
+
+  it("groups reference-number variants under one pattern item", () => {
+    const items = groupUncategorised([
+      tx({ merchant: "TRANSFERREFERENCE716018713", amountCents: 6498800, isDebit: false }),
+      tx({ merchant: "TRANSFERREFERENCE714031288", amountCents: 6498800, isDebit: false }),
+      tx({ merchant: "TRANSFERREFERENCE716018713", amountCents: 100, isDebit: false }),
+      tx({ merchant: "OTHER SHOP", amountCents: 100 }),
+    ]);
+    expect(items).toHaveLength(2);
+    const pattern = items.find((i) => i.key === "TRANSFERREFERENCE")!;
+    expect(pattern.count).toBe(3);
+    expect(pattern.variantCount).toBe(2);
+    expect(pattern.variantNames[0]).toBe("TRANSFERREFERENCE716018713");
+    expect(pattern.displayName).toBe("TRANSFERREFERENCE716018713");
+    expect(pattern.creditCents).toBe(6498800 * 2 + 100);
+  });
+
+  it("keeps digit-only merchants in their own groups", () => {
+    const items = groupUncategorised([tx({ merchant: "001002" }), tx({ merchant: "001003" })]);
+    expect(items).toHaveLength(2);
+    expect(items.every((i) => i.variantCount === 1)).toBe(true);
   });
 });
 
@@ -432,6 +455,54 @@ describe("suggestForMerchant", () => {
     ]);
     const s = suggestForMerchant("FAKE GROCER", ev);
     expect(s).toMatchObject({ categoryName: "Groceries & Supermarkets", match: "exact" });
+  });
+
+  it("suggests from pattern-level evidence across variants", () => {
+    const rows = [
+      { merchant: "TRANSFERREFERENCE716018713", categoryName: "Deposits & Transfers In", count: 4 },
+      { merchant: "TRANSFERREFERENCE714031288", categoryName: "Deposits & Transfers In", count: 3 },
+      { merchant: "TRANSFERREFERENCE714010410", categoryName: "Capital & Family Transfers", count: 1 },
+    ];
+    const s = suggestForMerchant("TRANSFERREFERENCE", buildEvidence(rows), buildPatternEvidence(rows));
+    expect(s).toMatchObject({
+      categoryName: "Deposits & Transfers In",
+      match: "pattern",
+      evidenceCount: 7,
+      totalEvidence: 8,
+    });
+  });
+
+  it("prefers exact evidence over pattern evidence", () => {
+    const rows = [
+      { merchant: "TRANSFERREFERENCE", categoryName: "Capital & Family Transfers", count: 1 },
+      { merchant: "TRANSFERREFERENCE716018713", categoryName: "Deposits & Transfers In", count: 5 },
+    ];
+    const s = suggestForMerchant("TRANSFERREFERENCE", buildEvidence(rows), buildPatternEvidence(rows));
+    expect(s).toMatchObject({ categoryName: "Capital & Family Transfers", match: "exact", evidenceCount: 1 });
+  });
+
+  it("does not suggest from pattern evidence without a strict majority", () => {
+    const rows = [
+      { merchant: "TRANSFERREFERENCE716018713", categoryName: "Deposits & Transfers In", count: 2 },
+      { merchant: "TRANSFERREFERENCE716018713", categoryName: "Capital & Family Transfers", count: 2 },
+      { merchant: "TRANSFERREFERENCE714031288", categoryName: "Deposits & Transfers In", count: 2 },
+      { merchant: "TRANSFERREFERENCE714031288", categoryName: "Capital & Family Transfers", count: 2 },
+    ];
+    expect(suggestForMerchant("TRANSFERREFERENCE", buildEvidence(rows), buildPatternEvidence(rows))).toBeNull();
+  });
+});
+
+describe("buildPatternEvidence", () => {
+  it("pools categorised variants under the pattern key", () => {
+    const evidence = buildPatternEvidence([
+      { merchant: "PAYMENT TOG00DSTARTMCKINN201518480759", categoryName: "Education & Kids", count: 5 },
+      { merchant: "PAYMENT TOG00DSTARTMCKINN201618480111", categoryName: "Education & Kids", count: 2 },
+      { merchant: "GOODSTART", categoryName: "Education & Kids", count: 1 },
+    ]);
+    const goodstart = evidence.find((e) => e.key === "TOGOODSTARTMCKINN")!;
+    expect(goodstart.total).toBe(7);
+    expect(goodstart.byCategory).toEqual({ "Education & Kids": 7 });
+    expect(evidence.find((e) => e.key === "GOODSTART")?.total).toBe(1);
   });
 });
 

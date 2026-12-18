@@ -170,7 +170,17 @@ export default function ImportClient({
                         ariaLabel="Category"
                         inputClassName="w-full min-w-44 rounded-md border border-neutral-300 px-2 py-1 dark:border-neutral-700 dark:bg-neutral-900"
                       />
-                      <span className="text-xs text-neutral-500">via {r.suggestedSource}</span>
+                      <span className="text-xs text-neutral-500">
+                        via{" "}
+                        {{
+                          rule: "merchant rule",
+                          "rule-pattern": "pattern rule",
+                          "rule-contains": "merchant rule (description match)",
+                          csv: "file category",
+                          keyword: "keyword",
+                          uncategorised: "no match",
+                        }[r.suggestedSource] ?? r.suggestedSource}
+                      </span>
                     </td>
                   </tr>
                 ))}
