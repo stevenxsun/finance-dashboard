@@ -13,6 +13,7 @@ import {
 } from "@/lib/flow-types";
 import { formatMoney, formatSigned } from "@/lib/format";
 import { listCategories, listTransactions } from "@/lib/queries";
+import { parseSortDirection } from "@/lib/statement-order";
 
 export const dynamic = "force-dynamic";
 
@@ -35,6 +36,7 @@ export default async function TransactionsPage({
   const typeParam = getParam(params, "type");
   const flowType = parseFlowTypeParam(getParam(params, "flow"));
   const editedOnly = getParam(params, "edited") === "1";
+  const sortDirection = parseSortDirection(getParam(params, "sort"));
   try {
     const [categories, { rows, total, pageSize }] = await Promise.all([
       listCategories(),
@@ -47,6 +49,7 @@ export default async function TransactionsPage({
         type: typeParam === "debit" || typeParam === "credit" ? typeParam : undefined,
         editedOnly,
         page,
+        sortDirection,
       }),
     ]);
     const totalPages = Math.max(1, Math.ceil(total / pageSize));
@@ -61,6 +64,17 @@ export default async function TransactionsPage({
     if (typeParam) baseParams.set("type", typeParam);
     if (flowType) baseParams.set("flow", flowType);
     if (editedOnly) baseParams.set("edited", "1");
+    if (sortDirection === "asc") baseParams.set("sort", "asc");
+    const sortHref = (dir: "asc" | "desc") => {
+      const s = new URLSearchParams(baseParams);
+      if (dir === "asc") s.set("sort", "asc");
+      else s.delete("sort");
+      s.delete("page");
+      const qs = s.toString();
+      return qs ? `/transactions?${qs}` : "/transactions";
+    };
+    const sortPill = (active: boolean) =>
+      `rounded-full border px-2.5 py-1 text-xs ${active ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900" : "border-neutral-300 dark:border-neutral-700"}`;
     const pageHref = (p: number) => {
       const s = new URLSearchParams(baseParams);
       s.set("page", String(p));
@@ -89,6 +103,7 @@ export default async function TransactionsPage({
           <input type="hidden" name="account" value={filters.account} />
           {filters.operating && <input type="hidden" name="operating" value="1" />}
           {merchant && <input type="hidden" name="merchant" value={merchant} />}
+          {sortDirection === "asc" && <input type="hidden" name="sort" value="asc" />}
           <label className="flex flex-col gap-1">
             <span className="text-xs text-neutral-500">Search</span>
             <input name="q" defaultValue={search ?? ""} key={`q-${search ?? ""}`} placeholder="Description or merchant" className="rounded-md border border-neutral-300 px-2 py-1.5 dark:border-neutral-700 dark:bg-neutral-900" />
@@ -125,6 +140,11 @@ export default async function TransactionsPage({
           </label>
           {merchant && <span className="pb-2 text-xs">Merchant: <strong>{merchant}</strong></span>}
           <button className="rounded-md bg-neutral-900 px-3 py-1.5 text-white dark:bg-white dark:text-neutral-900">Filter</button>
+          <span className="ml-auto flex items-center gap-1.5 pb-1">
+            <span className="text-xs text-neutral-500">Order:</span>
+            <Link className={sortPill(sortDirection === "desc")} href={sortHref("desc")}>Newest first</Link>
+            <Link className={sortPill(sortDirection === "asc")} href={sortHref("asc")}>Oldest first</Link>
+          </span>
         </form>
 
         <div className="overflow-x-auto rounded-lg border border-neutral-200 dark:border-neutral-800">
@@ -178,8 +198,10 @@ export default async function TransactionsPage({
           </table>
         </div>
         <p className="text-xs text-neutral-500">
-          Balance is the account balance after each transaction, on that account&apos;s full timeline.
-          Statement balances are shown where the statement provided one; other values are computed from
+          Transactions are listed in true statement order (same-day rows follow the statement, so
+          balances chain {sortDirection === "asc" ? "top-to-bottom" : "bottom-to-top"}). Balance is
+          the account balance after each transaction, on that account&apos;s full timeline. Statement
+          balances are shown where the statement provided one; other values are computed from
           transaction history and reconcile to the statement balances around them.
         </p>
         <div className="flex items-center gap-3 text-sm">

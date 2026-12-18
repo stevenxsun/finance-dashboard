@@ -5,6 +5,11 @@ import {
   debitSignForKind,
   type RunningBalanceResult,
 } from "./running-balance";
+import {
+  assignStatementSequence,
+  compareDisplayOrder,
+  type SortDirection,
+} from "./statement-order";
 import { getDb } from "./db/client";
 import { accounts, categories, merchantRules, transactions } from "./db/schema";
 import { INTERNAL_CATEGORY } from "./holistic";
@@ -276,38 +281,20 @@ export async function getMerchantLeaderboard(f: Filters, limit = 25): Promise<Me
 }
 
 export async function getLatestBalances() {
-  const db = getDb();
   const accts = await listAccounts();
-  // Per-account queries are independent: run them concurrently instead of
-  // one account (and one query) at a time.
-  return Promise.all(
-    accts.map(async (acct) => {
-      const [latest, coverage] = await Promise.all([
-        db
-          .select({ date: transactions.date, balanceCents: transactions.balanceCents })
-          .from(transactions)
-          .where(eq(transactions.accountId, acct.id))
-          .orderBy(desc(transactions.date), desc(transactions.createdAt))
-          .limit(1),
-        db
-          .select({
-            minDate: sql<string | null>`MIN(${transactions.date})::text`,
-            maxDate: sql<string | null>`MAX(${transactions.date})::text`,
-            n: count(),
-          })
-          .from(transactions)
-          .where(eq(transactions.accountId, acct.id)),
-      ]);
-      return {
-        account: acct,
-        latestDate: latest[0]?.date ?? null,
-        latestBalanceCents: latest[0]?.balanceCents ?? null,
-        minDate: coverage[0]?.minDate ?? null,
-        maxDate: coverage[0]?.maxDate ?? null,
-        count: coverage[0]?.n ?? 0,
-      };
-    }),
-  );
+  const timelines = await getAccountTimelines(accts.map((a) => a.id));
+  return accts.map((acct) => {
+    const ordered = timelines.orderedByAccount.get(acct.id) ?? [];
+    const latest = ordered[ordered.length - 1];
+    return {
+      account: acct,
+      latestDate: latest?.date ?? null,
+      latestBalanceCents: latest ? (timelines.balances.get(latest.id)?.balanceAfterCents ?? null) : null,
+      minDate: ordered[0]?.date ?? null,
+      maxDate: latest?.date ?? null,
+      count: ordered.length,
+    };
+  });
 }
 
 export interface YearMatrixRow {
@@ -352,31 +339,26 @@ export async function getYearMatrix(): Promise<YearMatrixRow[]> {
 }
 
 export async function getPeriodBalances(from: string, to: string) {
-  const db = getDb();
   const accts = await listAccounts();
-  return Promise.all(
-    accts.map(async (acct) => {
-      const [start, end] = await Promise.all([
-        db
-          .select({ balanceCents: transactions.balanceCents, date: transactions.date })
-          .from(transactions)
-          .where(and(eq(transactions.accountId, acct.id), lte(transactions.date, from)))
-          .orderBy(desc(transactions.date), desc(transactions.createdAt))
-          .limit(1),
-        db
-          .select({ balanceCents: transactions.balanceCents, date: transactions.date })
-          .from(transactions)
-          .where(and(eq(transactions.accountId, acct.id), lte(transactions.date, to)))
-          .orderBy(desc(transactions.date), desc(transactions.createdAt))
-          .limit(1),
-      ]);
-      return {
-        account: acct,
-        startBalanceCents: start[0]?.balanceCents ?? null,
-        endBalanceCents: end[0]?.balanceCents ?? null,
-      };
-    }),
-  );
+  const timelines = await getAccountTimelines(accts.map((a) => a.id));
+  return accts.map((acct) => {
+    const ordered = timelines.orderedByAccount.get(acct.id) ?? [];
+    // Statement order is date-ascending, so the last row on or before a
+    // bound is that bound's closing row.
+    const lastOnOrBefore = (bound: string) => {
+      let found: (typeof ordered)[number] | undefined;
+      for (const row of ordered) {
+        if (row.date > bound) break;
+        found = row;
+      }
+      return found ? (timelines.balances.get(found.id)?.balanceAfterCents ?? null) : null;
+    };
+    return {
+      account: acct,
+      startBalanceCents: lastOnOrBefore(from),
+      endBalanceCents: lastOnOrBefore(to),
+    };
+  });
 }
 
 // Reference data is fetched by several loaders within one request; cache()
@@ -418,12 +400,15 @@ export interface TransactionFilters extends Filters {
   editedOnly?: boolean;
   page?: number;
   pageSize?: number;
+  /** Display direction; "desc" (newest first) is the default. */
+  sortDirection?: SortDirection;
 }
 
 export async function listTransactions(f: TransactionFilters) {
   const db = getDb();
   const page = Math.max(1, f.page ?? 1);
   const pageSize = f.pageSize ?? 50;
+  const sortDirection: SortDirection = f.sortDirection ?? "desc";
   const conds = [];
   const base = conditions(f);
   if (base) conds.push(base);
@@ -440,90 +425,140 @@ export async function listTransactions(f: TransactionFilters) {
   }
   const where = conds.length ? and(...conds) : undefined;
 
-  // Rows, total count and category names are independent: fetch concurrently.
-  const [rows, allCats, totalRows] = await Promise.all([
+  // Statement order is derived from each account's FULL timeline (the
+  // balance chain needs the previous row), so ordering happens in JS:
+  // fetch the matching rows' ordering fields, sort by statement
+  // sequence, slice the page, then fetch full details for that page.
+  const [matches, allCats, accts] = await Promise.all([
     db
       .select({
         id: transactions.id,
-        sourceHash: transactions.sourceHash,
-        date: transactions.date,
-        description: transactions.description,
-        merchant: transactions.merchant,
-        amountCents: transactions.amountCents,
-        isDebit: transactions.isDebit,
-        balanceCents: transactions.balanceCents,
-        categoryId: transactions.categoryId,
-        categoryName: categories.name,
-        flowType: categories.flowType,
-        originalCategoryId: transactions.originalCategoryId,
-        hasSingleOverride: transactions.hasSingleOverride,
-        isInternal: transactions.isInternal,
-        accountSlug: accounts.slug,
-        accountName: accounts.name,
         accountId: transactions.accountId,
+        date: transactions.date,
       })
       .from(transactions)
       .innerJoin(categories, eq(transactions.categoryId, categories.id))
       .innerJoin(accounts, eq(transactions.accountId, accounts.id))
-      .where(where)
-      .orderBy(desc(transactions.date), desc(transactions.createdAt))
-      .limit(pageSize)
-      .offset((page - 1) * pageSize),
-    listCategories(),
-    db
-      .select({ n: count() })
-      .from(transactions)
-      .innerJoin(categories, eq(transactions.categoryId, categories.id))
-      .innerJoin(accounts, eq(transactions.accountId, accounts.id))
       .where(where),
+    listCategories(),
+    listAccounts(),
   ]);
+
+  const timelines = await getAccountTimelines([...new Set(matches.map((m) => m.accountId))]);
+  const accountKeyById = new Map(accts.map((a) => [a.id, a.name]));
+  const sorted = [...matches].sort((a, b) =>
+    compareDisplayOrder(
+      {
+        date: a.date,
+        accountKey: accountKeyById.get(a.accountId) ?? "",
+        sequence: timelines.sequenceById.get(a.id) ?? 0,
+      },
+      {
+        date: b.date,
+        accountKey: accountKeyById.get(b.accountId) ?? "",
+        sequence: timelines.sequenceById.get(b.id) ?? 0,
+      },
+    ),
+  );
+  if (sortDirection === "desc") sorted.reverse();
+
+  const pageIds = sorted.slice((page - 1) * pageSize, page * pageSize).map((m) => m.id);
+  const detailRows = pageIds.length
+    ? await db
+        .select({
+          id: transactions.id,
+          sourceHash: transactions.sourceHash,
+          date: transactions.date,
+          description: transactions.description,
+          merchant: transactions.merchant,
+          amountCents: transactions.amountCents,
+          isDebit: transactions.isDebit,
+          balanceCents: transactions.balanceCents,
+          categoryId: transactions.categoryId,
+          categoryName: categories.name,
+          flowType: categories.flowType,
+          originalCategoryId: transactions.originalCategoryId,
+          hasSingleOverride: transactions.hasSingleOverride,
+          isInternal: transactions.isInternal,
+          accountSlug: accounts.slug,
+          accountName: accounts.name,
+          accountId: transactions.accountId,
+        })
+        .from(transactions)
+        .innerJoin(categories, eq(transactions.categoryId, categories.id))
+        .innerJoin(accounts, eq(transactions.accountId, accounts.id))
+        .where(inArray(transactions.id, pageIds))
+    : [];
+  const detailById = new Map(detailRows.map((r) => [r.id, r]));
+  const rows = pageIds.flatMap((id) => {
+    const r = detailById.get(id);
+    return r ? [r] : [];
+  });
 
   // Resolve original category names.
   const catName = new Map(allCats.map((c) => [c.id, c.name]));
-
-  // Balance after each transaction, per account timeline (full history,
-  // independent of the current filters).
-  const balances = await getBalancesAfter([...new Set(rows.map((r) => r.accountId))]);
 
   return {
     rows: rows.map((r) => ({
       ...r,
       originalCategoryName: catName.get(r.originalCategoryId) ?? "Unknown",
-      balanceAfterCents: balances.get(r.id)?.balanceAfterCents ?? null,
-      balanceSource: balances.get(r.id)?.source ?? null,
+      balanceAfterCents: timelines.balances.get(r.id)?.balanceAfterCents ?? null,
+      balanceSource: timelines.balances.get(r.id)?.source ?? null,
     })),
-    total: totalRows[0]?.n ?? 0,
+    total: matches.length,
     page,
     pageSize,
   };
 }
 
+export interface AccountTimelines {
+  /** Per-account statement sequence (0-based ascending), keyed by transaction id. */
+  sequenceById: Map<string, number>;
+  /** Balance-after per transaction id, computed in statement order. */
+  balances: Map<string, RunningBalanceResult>;
+  /** Each account's rows in ascending statement order. */
+  orderedByAccount: Map<string, TimelineRow[]>;
+}
+
+interface TimelineRow {
+  id: string;
+  accountId: string;
+  date: string;
+  amountCents: number;
+  isDebit: boolean;
+  balanceCents: number | null;
+  createdAt: Date;
+}
+
 /**
- * Balance-after for every transaction of the given accounts, computed
- * over each account's full timeline (date, createdAt, id ascending —
- * the Accounts ledger ordering). One query for all accounts involved;
- * at this scale (tens of thousands of rows) computing in JS with the
- * pure segment-anchoring function is simpler and safer than a window
- * function with anchor adjustment.
+ * Statement sequences and balance-after values for every transaction
+ * of the given accounts, derived from each account's full timeline:
+ * rows are put in true statement order (see statement-order.ts), then
+ * running balances are computed along that order so computed values
+ * follow the statement too. One lightweight query for all accounts
+ * involved; at this scale (tens of thousands of rows) computing in
+ * JS with the pure functions is simpler and safer than window
+ * functions with anchor adjustment.
  */
-export async function getBalancesAfter(
-  accountIds: string[],
-): Promise<Map<string, RunningBalanceResult>> {
-  const result = new Map<string, RunningBalanceResult>();
-  if (accountIds.length === 0) return result;
+export async function getAccountTimelines(accountIds: string[]): Promise<AccountTimelines> {
+  const sequenceById = new Map<string, number>();
+  const balances = new Map<string, RunningBalanceResult>();
+  const orderedByAccount = new Map<string, TimelineRow[]>();
+  if (accountIds.length === 0) return { sequenceById, balances, orderedByAccount };
   const db = getDb();
   const [rows, accts] = await Promise.all([
     db
       .select({
         id: transactions.id,
         accountId: transactions.accountId,
+        date: transactions.date,
         amountCents: transactions.amountCents,
         isDebit: transactions.isDebit,
         balanceCents: transactions.balanceCents,
+        createdAt: transactions.createdAt,
       })
       .from(transactions)
-      .where(inArray(transactions.accountId, accountIds))
-      .orderBy(asc(transactions.date), asc(transactions.createdAt), asc(transactions.id)),
+      .where(inArray(transactions.accountId, accountIds)),
     db
       .select({ id: accounts.id, kind: accounts.kind })
       .from(accounts)
@@ -531,17 +566,21 @@ export async function getBalancesAfter(
   ]);
   const kindById = new Map(accts.map((a) => [a.id, a.kind]));
 
-  const byAccount = new Map<string, typeof rows>();
+  const byAccount = new Map<string, TimelineRow[]>();
   for (const row of rows) {
     const list = byAccount.get(row.accountId) ?? [];
     list.push(row);
     byAccount.set(row.accountId, list);
   }
   for (const [accountId, list] of byAccount) {
-    const { byId } = computeRunningBalances(list, debitSignForKind(kindById.get(accountId) ?? ""));
-    for (const [id, value] of byId) result.set(id, value);
+    const debitSign = debitSignForKind(kindById.get(accountId) ?? "");
+    const { ordered, sequenceById: seq } = assignStatementSequence(list, debitSign);
+    orderedByAccount.set(accountId, ordered);
+    for (const [id, index] of seq) sequenceById.set(id, index);
+    const { byId } = computeRunningBalances(ordered, debitSign);
+    for (const [id, value] of byId) balances.set(id, value);
   }
-  return result;
+  return { sequenceById, balances, orderedByAccount };
 }
 
 export { INTERNAL_CATEGORY };

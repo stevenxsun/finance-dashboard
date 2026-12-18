@@ -7,6 +7,7 @@ import { formatMoney } from "@/lib/format";
 import { sortAccountOptions } from "@/lib/account-options";
 import { resolveAccountsPeriod } from "@/lib/accounts-period";
 import { getLatestBalances, getPeriodBalances, getYearMatrix, listAccounts, listTransactions } from "@/lib/queries";
+import { parseSortDirection } from "@/lib/statement-order";
 
 export const dynamic = "force-dynamic";
 
@@ -22,14 +23,27 @@ export default async function AccountsPage({
   // the first account (offset-style accounts sort first). Period defaults
   // to full history. Account list comes from the DB so new accounts work.
   const ledgerParam = Array.isArray(params.ledger) ? params.ledger[0] : params.ledger;
+  const sortDirection = parseSortDirection(Array.isArray(params.sort) ? params.sort[0] : params.sort);
   const ledgerHref = (slug: string) => {
     const s = new URLSearchParams();
     if (filters.from) s.set("from", filters.from);
     if (filters.to) s.set("to", filters.to);
     if (filters.account !== "all") s.set("account", filters.account);
     if (filters.operating) s.set("operating", "1");
+    if (sortDirection === "asc") s.set("sort", "asc");
     s.set("ledger", slug);
     return `/accounts?${s.toString()}`;
+  };
+  const sortHref = (dir: "asc" | "desc") => {
+    const s = new URLSearchParams();
+    if (filters.from) s.set("from", filters.from);
+    if (filters.to) s.set("to", filters.to);
+    if (filters.account !== "all") s.set("account", filters.account);
+    if (filters.operating) s.set("operating", "1");
+    if (dir === "asc") s.set("sort", "asc");
+    if (ledgerParam) s.set("ledger", ledgerParam);
+    const qs = s.toString();
+    return qs ? `/accounts?${qs}` : "/accounts";
   };
   const ledgerPill = (active: boolean) =>
     `rounded-full border px-2.5 py-1 text-xs ${active ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900" : "border-neutral-300 dark:border-neutral-700"}`;
@@ -55,7 +69,7 @@ export default async function AccountsPage({
     const { from, to } = period;
     const [periodBalances, ledger] = await Promise.all([
       getPeriodBalances(from, to),
-      listTransactions({ accountSlug: account, from, to, page: 1, pageSize: 100 }),
+      listTransactions({ accountSlug: account, from, to, page: 1, pageSize: 100, sortDirection }),
     ]);
     const orderedBalances = sortAccountOptions(balances.map((b) => ({ ...b.account, balance: b }))).map(
       (o) => o.balance,
@@ -156,6 +170,11 @@ export default async function AccountsPage({
               </Link>
             ))}
             <span className="ml-2 text-neutral-500">Period {period.label}</span>
+            <span className="ml-auto flex items-center gap-1.5">
+              <span className="text-neutral-500">Order:</span>
+              <Link className={ledgerPill(sortDirection === "desc")} href={sortHref("desc")}>Newest first</Link>
+              <Link className={ledgerPill(sortDirection === "asc")} href={sortHref("asc")}>Oldest first</Link>
+            </span>
           </div>
           <ul className="mb-3 space-y-1 text-sm">
             {orderedPeriodBalances.map((p) => (

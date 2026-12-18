@@ -69,13 +69,16 @@ export function serializeSharedFilters(filters: SharedFilters): Record<string, s
 /**
  * Build a tab/navigation href that carries the current shared filters and
  * drops everything else (pagination, search, category, ...). The Overview
- * chart `series` selection is carried too, so it survives tab switches.
+ * chart `series` selection and the transaction `sort` direction are
+ * carried too, so they survive tab switches.
  */
 export function buildTabHref(path: string, current: URLSearchParams): string {
   const shared = serializeSharedFilters(extractSharedFilters(current));
   const params = new URLSearchParams(shared);
   const series = current.get("series");
   if (series !== null) params.set("series", series);
+  const sort = current.get("sort");
+  if (sort !== null) params.set("sort", sort);
   const qs = params.toString();
   return qs ? `${path}?${qs}` : path;
 }
@@ -155,15 +158,17 @@ export function applySharedFilterChange(
 
 /**
  * Remove the resettable filters for a reset. This includes the shared keys,
- * the page-level `flow` filter, and pagination. Other page-local search
- * state (`q`, `category`, `type`, `edited`, `merchant`, ...) is preserved so
- * Reset does not silently discard what the user typed or selected locally.
+ * the page-level `flow` filter, the `sort` direction, and pagination.
+ * Other page-local search state (`q`, `category`, `type`, `edited`,
+ * `merchant`, ...) is preserved so Reset does not silently discard what
+ * the user typed or selected locally.
  */
 export function stripSharedFilters(current: URLSearchParams): URLSearchParams {
   const next = new URLSearchParams(current);
   for (const k of SHARED_FILTER_KEYS) next.delete(k);
   next.delete("flow");
   next.delete("series");
+  next.delete("sort");
   next.delete("page");
   return next;
 }

@@ -15,9 +15,9 @@
  * anchor walk forward from it. An account with no stored balances at
  * all gets a running total from zero at its first transaction.
  *
- * Input rows must be in account-timeline order: date asc, then
- * createdAt asc, then id asc (the same ordering the Accounts ledger
- * uses, reversed). The function is pure and order-trusting.
+ * Input rows must be in true statement order (see
+ * statement-order.ts, which reconstructs it from the balance chain).
+ * The function is pure and order-trusting.
  */
 
 export interface RunningBalanceInput {

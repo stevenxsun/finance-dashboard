@@ -84,6 +84,12 @@ describe("buildTabHref", () => {
     expect(buildTabHref("/trends", current)).toBe("/trends?account=offset&series=earned%2Cnonop");
     expect(buildTabHref("/", current)).toBe("/?account=offset&series=earned%2Cnonop");
   });
+
+  it("carries the transaction sort direction across tabs", () => {
+    const current = params("account=offset&sort=asc&page=4");
+    expect(buildTabHref("/transactions", current)).toBe("/transactions?account=offset&sort=asc");
+    expect(buildTabHref("/accounts", current)).toBe("/accounts?account=offset&sort=asc");
+  });
 });
 
 describe("mergeForRestore", () => {
@@ -161,10 +167,10 @@ describe("applySharedFilterChange", () => {
 });
 
 describe("stripSharedFilters", () => {
-  it("removes shared filters, flow, series, and pagination, keeps page-local search state", () => {
+  it("removes shared filters, flow, series, sort, and pagination, keeps page-local search state", () => {
     const next = stripSharedFilters(
       params(
-        "from=2025-01-01&account=offset&operating=1&flow=non_operating&series=earned,nonop&q=rent&category=cat-1&type=debit&edited=1&merchant=Cafe&page=2",
+        "from=2025-01-01&account=offset&operating=1&flow=non_operating&series=earned,nonop&sort=asc&q=rent&category=cat-1&type=debit&edited=1&merchant=Cafe&page=2",
       ),
     );
     expect(next.toString()).toBe("q=rent&category=cat-1&type=debit&edited=1&merchant=Cafe");
