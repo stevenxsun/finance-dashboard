@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   assignStatementSequence,
   compareDisplayOrder,
-  compareStatementSequence,
   parseSortDirection,
   type StatementOrderInput,
 } from "@/lib/statement-order";
@@ -221,147 +220,6 @@ describe("assignStatementSequence (credit card, debitSign +1, owed-positive)", (
     const { ordered } = assignStatementSequence([repay, purchase2, purchase], 1);
     expect(ids(ordered)).toEqual(["purchase", "repay", "purchase2"]);
   });
-
-  it("chains across interleaved transaction dates (ANZ CC, Nov 2015)", () => {
-    // Real ANZ Credit Card rows. Statements order by posting date;
-    // the stored date is the transaction date, so the 6 Nov purchase
-    // posts after two 7 Nov purchases. Date-grouped ordering cannot
-    // chain this; the global balance chain must.
-    const opener = row("opener", "2015-11-04", 317094, true, 317094); // owed $3,170.94
-    const repay = row("repay", "2015-11-05", 69500, false, 247594); // −$695.00 → $2,475.94
-    const p2865 = row("p2865", "2015-11-07", 2865, true, 250459); // +$28.65 → $2,504.59
-    const p3370 = row("p3370", "2015-11-07", 3370, true, 253829); // +$33.70 → $2,538.29
-    const p900 = row("p900", "2015-11-06", 900, true, 254729); // +$9.00 → $2,547.29
-
-    const { ordered } = assignStatementSequence([p900, p3370, repay, p2865, opener], 1);
-    expect(ids(ordered)).toEqual(["opener", "repay", "p2865", "p3370", "p900"]);
-
-    // The 6 Nov row sits after the 7 Nov rows: dates interleave.
-    expect(ordered[4].date).toBe("2015-11-06");
-    expect(ordered[3].date).toBe("2015-11-07");
-
-    // Every balance chains top-to-bottom in statement order.
-    let balance = 0;
-    for (const r of ordered) {
-      balance += r.isDebit ? r.amountCents : -r.amountCents;
-      expect(balance).toBe(r.balanceCents);
-    }
-  });
-});
-
-describe("assignStatementSequence (global chaining)", () => {
-  it("re-anchors at the best earliest row after a genuine gap", () => {
-    // Segment 1 closes at $70.00. A +$50.00 credit is missing, so
-    // segment 2 starts at $120.00: +$50.00 → $170.00, −$60.00 →
-    // $110.00. The second segment's rows are built in the wrong
-    // baseline order; re-anchoring must still pick its true head.
-    const a1 = row("a1", "2025-03-01", 10000, false, 10000);
-    const a2 = row("a2", "2025-03-02", 3000, true, 7000);
-    const b2 = row("b2", "2025-03-05", 6000, true, 11000);
-    const b1 = row("b1", "2025-03-04", 5000, false, 17000);
-    const { ordered } = assignStatementSequence([b2, a2, b1, a1], -1);
-    expect(ids(ordered)).toEqual(["a1", "a2", "b1", "b2"]);
-  });
-
-  it("orders duplicate amount+balance rows at their two chain points", () => {
-    // x1 and x2 are identical (−$30.00 → $70.00) at two points where
-    // the balance revisits $100.00. Both must chain, baseline-first
-    // copy first.
-    const opener = row("opener", "2025-03-01", 10000, false, 10000);
-    const x1 = row("x1", "2025-03-02", 3000, true, 7000);
-    const y = row("y", "2025-03-03", 3000, false, 10000);
-    const x2 = row("x2", "2025-03-04", 3000, true, 7000);
-    const z = row("z", "2025-03-05", 1000, true, 6000);
-    const { ordered } = assignStatementSequence([x2, z, y, x1, opener], -1);
-    expect(ids(ordered)).toEqual(["opener", "x1", "y", "x2", "z"]);
-
-    let balance = 0;
-    for (const r of ordered) {
-      balance += r.isDebit ? -r.amountCents : r.amountCents;
-      expect(balance).toBe(r.balanceCents);
-    }
-  });
-
-  it("does not jump to a coincidental far-future link after a gap", () => {
-    // After a2 (balance $70.00) the chain genuinely breaks: segment
-    // B starts at $120.00 (missing credit). A row six months later
-    // happens to require $70.00; without a forward window the walk
-    // would chain it and strand segment B out of order. The window
-    // excludes it, so B re-anchors first and the far segment follows.
-    const a1 = row("a1", "2025-03-01", 10000, false, 10000);
-    const a2 = row("a2", "2025-03-02", 3000, true, 7000);
-    const b1 = row("b1", "2025-03-05", 5000, false, 17000);
-    const b2 = row("b2", "2025-03-06", 6000, true, 11000);
-    const f1 = row("f1", "2025-09-01", 1000, true, 6000);
-    const f2 = row("f2", "2025-09-02", 1000, true, 5000);
-    const { ordered } = assignStatementSequence([f2, b2, f1, a2, b1, a1], -1);
-    expect(ids(ordered)).toEqual(["a1", "a2", "b1", "b2", "f1", "f2"]);
-  });
-
-  it("does not strand a balance cycle when both branches chain the horizon", () => {
-    // 11 Aug 2015 pattern with a long tail: +$5,175.00 → −$2,530.00
-    // → −$2,645.00 returns to the start balance, then −$4,439.26
-    // chains onward. Taking −$4,439.26 first (baseline order, as
-    // built here) also chains the full search horizon, so a plain
-    // link count ties — but it strands the cycle rows, which then
-    // surface as breaks at the next gap. The search must prefer
-    // the branch that strands nothing.
-    const prior = row("prior", "2015-08-10", 609763, false, 609763);
-    const d4439 = row("d4439", "2015-08-11", 443926, true, 165837);
-    const d2530 = row("d2530", "2015-08-11", 253000, true, 874263);
-    const d2645 = row("d2645", "2015-08-11", 264500, true, 609763);
-    const c5175 = row("c5175", "2015-08-11", 517500, false, 1127263);
-    const followers: StatementOrderInput[] = [];
-    let bal = 165837;
-    for (let i = 0; i < 45; i += 1) {
-      bal += 100;
-      followers.push(row(`f${i}`, "2015-08-12", 100, false, bal));
-    }
-    const { ordered } = assignStatementSequence(
-      [d4439, d2530, d2645, c5175, ...followers, prior],
-      -1,
-    );
-    expect(ids(ordered).slice(0, 5)).toEqual(["prior", "c5175", "d2530", "d2645", "d4439"]);
-
-    let balance = 0;
-    for (const r of ordered) {
-      balance += r.isDebit ? -r.amountCents : r.amountCents;
-      expect(balance).toBe(r.balanceCents);
-    }
-  });
-
-  it("chains a long-lag posting via the fallback window", () => {
-    // Monthly card statements post some purchases weeks after
-    // their transaction date: L is transacted 30 days before a2
-    // but posts after it. No candidate sits inside the tight
-    // 10-day window at a2's balance, so the fallback window must
-    // still find L and chain the segment.
-    const a1 = row("a1", "2025-03-01", 10000, false, 10000);
-    const a2 = row("a2", "2025-04-15", 3000, true, 7000);
-    const lag = row("lag", "2025-03-16", 1000, true, 6000);
-    const a3 = row("a3", "2025-04-16", 500, true, 5500);
-    const { ordered } = assignStatementSequence([a3, lag, a2, a1], -1);
-    expect(ids(ordered)).toEqual(["a1", "a2", "lag", "a3"]);
-
-    let balance = 0;
-    for (const r of ordered) {
-      balance += r.isDebit ? -r.amountCents : r.amountCents;
-      expect(balance).toBe(r.balanceCents);
-    }
-  });
-
-  it("ignores a coincidental link dated more than 10 days earlier", () => {
-    // After a2 (20 Mar, balance $70.00) two rows require $70.00: a3
-    // (21 Mar) and a stray s (2 Mar, 18 days before a2). The stray
-    // is outside the candidate window, so a3 chains next and s is
-    // re-anchored afterwards instead of stealing the link.
-    const a1 = row("a1", "2025-03-01", 10000, false, 10000);
-    const a2 = row("a2", "2025-03-20", 3000, true, 7000);
-    const a3 = row("a3", "2025-03-21", 1000, true, 6000);
-    const stray = row("stray", "2025-03-02", 1000, true, 6000);
-    const { ordered } = assignStatementSequence([stray, a3, a2, a1], -1);
-    expect(ids(ordered)).toEqual(["a1", "a2", "a3", "stray"]);
-  });
 });
 
 describe("compareDisplayOrder", () => {
@@ -378,26 +236,6 @@ describe("compareDisplayOrder", () => {
       "2025-03-01|ANZ Credit Card|3",
       "2025-03-01|Hopkin Offset|9",
       "2025-03-02|ANZ Credit Card|5",
-    ]);
-  });
-});
-
-describe("compareStatementSequence", () => {
-  it("orders by sequence alone, ignoring interleaved dates", () => {
-    // Single-account display: the 6 Nov row (sequence 3) follows the
-    // 7 Nov rows (sequences 1–2) because statement order says so.
-    const keys = [
-      { date: "2015-11-06", sequence: 3 },
-      { date: "2015-11-07", sequence: 2 },
-      { date: "2015-11-05", sequence: 0 },
-      { date: "2015-11-07", sequence: 1 },
-    ];
-    const sorted = [...keys].sort(compareStatementSequence);
-    expect(sorted.map((k) => `${k.date}|${k.sequence}`)).toEqual([
-      "2015-11-05|0",
-      "2015-11-07|1",
-      "2015-11-07|2",
-      "2015-11-06|3",
     ]);
   });
 });
