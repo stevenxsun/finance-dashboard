@@ -205,3 +205,4 @@ npm run build   # production build; works without DATABASE_URL
   with `npm run hash-password`).
 - Account labels in the UI are masked ("Hopkin Offset", "ANZ Credit Card") —
   no account numbers are stored in code.
+
