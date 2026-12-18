@@ -8,6 +8,7 @@ import {
 import {
   assignStatementSequence,
   compareDisplayOrder,
+  compareStatementSequence,
   type SortDirection,
 } from "./statement-order";
 import { getDb } from "./db/client";
@@ -285,13 +286,22 @@ export async function getLatestBalances() {
   const timelines = await getAccountTimelines(accts.map((a) => a.id));
   return accts.map((acct) => {
     const ordered = timelines.orderedByAccount.get(acct.id) ?? [];
+    // Statement order can interleave nearby transaction dates, so the
+    // statement-latest row (whose balance is the current balance) is
+    // not necessarily the max-date row; compute date bounds directly.
     const latest = ordered[ordered.length - 1];
+    let minDate: string | null = null;
+    let maxDate: string | null = null;
+    for (const row of ordered) {
+      if (minDate === null || row.date < minDate) minDate = row.date;
+      if (maxDate === null || row.date > maxDate) maxDate = row.date;
+    }
     return {
       account: acct,
       latestDate: latest?.date ?? null,
       latestBalanceCents: latest ? (timelines.balances.get(latest.id)?.balanceAfterCents ?? null) : null,
-      minDate: ordered[0]?.date ?? null,
-      maxDate: latest?.date ?? null,
+      minDate,
+      maxDate,
       count: ordered.length,
     };
   });
@@ -343,13 +353,14 @@ export async function getPeriodBalances(from: string, to: string) {
   const timelines = await getAccountTimelines(accts.map((a) => a.id));
   return accts.map((acct) => {
     const ordered = timelines.orderedByAccount.get(acct.id) ?? [];
-    // Statement order is date-ascending, so the last row on or before a
-    // bound is that bound's closing row.
+    // The closing row for a bound is the last row in statement order
+    // dated on or before it. Statement order interleaves nearby
+    // transaction dates, so scan the whole timeline rather than
+    // stopping at the first later-dated row.
     const lastOnOrBefore = (bound: string) => {
       let found: (typeof ordered)[number] | undefined;
       for (const row of ordered) {
-        if (row.date > bound) break;
-        found = row;
+        if (row.date <= bound) found = row;
       }
       return found ? (timelines.balances.get(found.id)?.balanceAfterCents ?? null) : null;
     };
@@ -446,20 +457,25 @@ export async function listTransactions(f: TransactionFilters) {
 
   const timelines = await getAccountTimelines([...new Set(matches.map((m) => m.accountId))]);
   const accountKeyById = new Map(accts.map((a) => [a.id, a.name]));
-  const sorted = [...matches].sort((a, b) =>
-    compareDisplayOrder(
-      {
-        date: a.date,
-        accountKey: accountKeyById.get(a.accountId) ?? "",
-        sequence: timelines.sequenceById.get(a.id) ?? 0,
-      },
-      {
-        date: b.date,
-        accountKey: accountKeyById.get(b.accountId) ?? "",
-        sequence: timelines.sequenceById.get(b.id) ?? 0,
-      },
-    ),
+  // A single-account result set displays in pure statement order:
+  // statement sequence interleaves nearby transaction dates (posting
+  // order), and a date-first sort would tear the balance chain.
+  // Multiple accounts interleave by (date, account, sequence).
+  const singleAccount = new Set(matches.map((m) => m.accountId)).size <= 1;
+  const decorated = matches.map((m) => ({
+    match: m,
+    key: {
+      date: m.date,
+      accountKey: accountKeyById.get(m.accountId) ?? "",
+      sequence: timelines.sequenceById.get(m.id) ?? 0,
+    },
+  }));
+  decorated.sort((a, b) =>
+    singleAccount
+      ? compareStatementSequence(a.key, b.key)
+      : compareDisplayOrder(a.key, b.key),
   );
+  const sorted = decorated.map((d) => d.match);
   if (sortDirection === "desc") sorted.reverse();
 
   const pageIds = sorted.slice((page - 1) * pageSize, page * pageSize).map((m) => m.id);
