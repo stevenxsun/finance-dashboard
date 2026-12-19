@@ -14,10 +14,10 @@ export interface RuleLike {
 
 const KEYWORD_RULES: { keywords: string[]; category: string }[] = [
   { keywords: ["WOOLWORTHS", "COLES", "ALDI", "IGA", "SUPERMARKET"], category: "Groceries & Supermarkets" },
-  { keywords: ["SALARY", "PAYROLL", "WAGES"], category: "Employment Income" },
-  { keywords: ["INTEREST"], category: "Interest & Bank Fees" },
-  { keywords: ["UBER", "DIDI", "TAXI"], category: "Transport" },
-  { keywords: ["NETFLIX", "SPOTIFY", "DISNEY", "YOUTUBE"], category: "Subscriptions & Streaming" },
+  { keywords: ["SALARY", "PAYROLL", "WAGES"], category: "Salary & Work Income" },
+  { keywords: ["INTEREST"], category: "Bills, Utilities & Subscriptions" },
+  { keywords: ["UBER", "DIDI", "TAXI"], category: "Transport, Fuel & Auto" },
+  { keywords: ["NETFLIX", "SPOTIFY", "DISNEY", "YOUTUBE"], category: "Bills, Utilities & Subscriptions" },
 ];
 
 /**
