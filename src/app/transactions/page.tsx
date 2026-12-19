@@ -1,5 +1,6 @@
 import Link from "next/link";
 import DbError from "@/components/DbError";
+import AutoSubmitForm from "@/components/AutoSubmitForm";
 import CategoryEditor from "@/components/CategoryEditor";
 import UndoButton from "@/components/UndoButton";
 import { DatabaseNotConfiguredError } from "@/lib/db/client";
@@ -97,7 +98,7 @@ export default async function TransactionsPage({
         {/* Filter controls are keyed by their URL values so they remount and
             reflect the URL after Reset / back-forward navigation instead of
             keeping stale uncontrolled DOM state. */}
-        <form method="get" action="/transactions" className="flex flex-wrap items-end gap-2 rounded-lg border border-neutral-200 p-3 text-sm dark:border-neutral-800">
+        <AutoSubmitForm action="/transactions" className="flex flex-wrap items-end gap-2 rounded-lg border border-neutral-200 p-3 text-sm dark:border-neutral-800">
           {filters.from && <input type="hidden" name="from" value={filters.from} />}
           {filters.to && <input type="hidden" name="to" value={filters.to} />}
           <input type="hidden" name="account" value={filters.account} />
@@ -139,13 +140,13 @@ export default async function TransactionsPage({
             <span className="text-xs">Edited only</span>
           </label>
           {merchant && <span className="pb-2 text-xs">Merchant: <strong>{merchant}</strong></span>}
-          <button className="rounded-md bg-neutral-900 px-3 py-1.5 text-white dark:bg-white dark:text-neutral-900">Filter</button>
+          <button type="submit" className="rounded-md bg-neutral-900 px-3 py-1.5 text-white dark:bg-white dark:text-neutral-900">Apply filters</button>
           <span className="ml-auto flex items-center gap-1.5 pb-1">
             <span className="text-xs text-neutral-500 dark:text-neutral-400">Order:</span>
             <Link className={sortPill(sortDirection === "desc")} href={sortHref("desc")}>Newest first</Link>
             <Link className={sortPill(sortDirection === "asc")} href={sortHref("asc")}>Oldest first</Link>
           </span>
-        </form>
+        </AutoSubmitForm>
 
         <div className="overflow-x-auto rounded-lg border border-neutral-200 dark:border-neutral-800">
           <table className="w-full text-sm">

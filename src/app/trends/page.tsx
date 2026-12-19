@@ -1,4 +1,5 @@
 import Link from "next/link";
+import AutoSubmitForm from "@/components/AutoSubmitForm";
 import DbError from "@/components/DbError";
 import { TrendLine } from "@/components/Charts";
 import { DatabaseNotConfiguredError } from "@/lib/db/client";
@@ -87,7 +88,7 @@ export default async function TrendsPage({
         <section className="rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <h2 className="font-semibold">{GRANULARITY_LABELS[granularity]} trend</h2>
-            <form method="get" action="/trends" className="ml-auto flex gap-2">
+            <AutoSubmitForm action="/trends" className="ml-auto flex gap-2">
               {filters.from && <input type="hidden" name="from" value={filters.from} />}
               {filters.to && <input type="hidden" name="to" value={filters.to} />}
               <input type="hidden" name="account" value={filters.account} />
@@ -103,8 +104,8 @@ export default async function TrendsPage({
                   <option key={c.id} value={c.id}>{c.name}</option>
                 ))}
               </select>
-              <button className="rounded-md bg-neutral-900 px-3 py-1.5 text-sm text-white dark:bg-white dark:text-neutral-900">View</button>
-            </form>
+              <button type="submit" className="rounded-md bg-neutral-900 px-3 py-1.5 text-sm text-white dark:bg-white dark:text-neutral-900">Apply</button>
+            </AutoSubmitForm>
           </div>
           <TrendLine data={series} granularity={granularity} />
         </section>
