@@ -62,6 +62,7 @@ export default async function OverviewPage({
     const livingTotals = categoryTotals.filter((c) => c.flowType === "living_expense");
     const topLiving = livingTotals.filter((c) => c.netCents > 0).slice(0, 12);
     const topMortgage = categoryTotals.filter((c) => c.flowType === "mortgage" && c.netCents !== 0).slice(0, 6);
+    const topInternal = categoryTotals.filter((c) => c.flowType === "internal" && c.netCents !== 0).slice(0, 6);
     const topNonOp = categoryTotals.filter((c) => c.flowType === "non_operating" && c.netCents !== 0).slice(0, 6);
     const savingsRate =
       summary.savingsRate === null ? "—" : `${(summary.savingsRate * 100).toFixed(1)}%`;
@@ -73,7 +74,7 @@ export default async function OverviewPage({
           <span className="text-sm text-neutral-500 dark:text-neutral-400">{summary.transactionCount.toLocaleString()} transactions in period</span>
         </div>
 
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
           <section className={blockClass}>
             <h2 className="text-sm font-semibold text-green-700 dark:text-green-400">Earned income</h2>
             <p className="mt-1 text-2xl font-semibold">{formatMoney(summary.earned.netCents)}</p>
@@ -122,6 +123,24 @@ export default async function OverviewPage({
           </section>
 
           <section className={`${blockClass} ${filters.operating ? "opacity-60" : ""}`}>
+            <h2 className="text-sm font-semibold text-sky-700 dark:text-sky-400">Card repayments</h2>
+            <p className="mt-1 text-2xl font-semibold">{formatMoney(summary.internal.netCents)}</p>
+            <p className="mb-3 text-xs text-neutral-500 dark:text-neutral-400">
+              Net unmatched: {formatMoney(summary.internal.debitsCents)} paid from bank accounts ·{" "}
+              {formatMoney(summary.internal.creditsCents)} received on cards. Internal transfers — excluded
+              from every total and the chart; a non-zero net is repayments whose other side sits outside the
+              imported statements.
+            </p>
+            {filters.operating ? (
+              <p className="text-sm text-neutral-500 dark:text-neutral-400">
+                Excluded by the Operating filter. Turn it off to see card repayment detail.
+              </p>
+            ) : (
+              <TopCategories rows={topInternal} emptyText="No card repayments in this period." />
+            )}
+          </section>
+
+          <section className={`${blockClass} ${filters.operating ? "opacity-60" : ""}`}>
             <h2 className="text-sm font-semibold text-purple-700 dark:text-purple-400">Non-operating flows</h2>
             <p className="mt-1 text-2xl font-semibold">{formatMoney(summary.nonOperating.netCents)}</p>
             <p className="mb-3 text-xs text-neutral-500 dark:text-neutral-400">
@@ -136,9 +155,8 @@ export default async function OverviewPage({
               <TopCategories rows={topNonOp} emptyText="No non-operating flows in this period." />
             )}
             <p className="mt-3 text-xs text-neutral-500 dark:text-neutral-400">
-              Internal card repayments excluded everywhere: {formatMoney(summary.internal.debitsCents)} out ·{" "}
-              {formatMoney(summary.internal.creditsCents)} in. Reclassify anything in the wrong block via Transactions
-              (category edit) or Settings (category flow type).
+              Reclassify anything in the wrong block via Transactions (category edit) or Settings (category flow
+              type).
             </p>
           </section>
         </div>
