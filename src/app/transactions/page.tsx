@@ -105,11 +105,11 @@ export default async function TransactionsPage({
           {filters.operating && <input type="hidden" name="operating" value="1" />}
           {merchant && <input type="hidden" name="merchant" value={merchant} />}
           {sortDirection === "asc" && <input type="hidden" name="sort" value="asc" />}
-          <label className="flex flex-col gap-1">
+          <label className="flex min-w-0 flex-col gap-1">
             <span className="text-xs text-neutral-500 dark:text-neutral-400">Search</span>
             <input name="q" defaultValue={search ?? ""} key={`q-${search ?? ""}`} placeholder="Description or merchant" className="rounded-md border border-neutral-300 px-2 py-1.5 dark:border-neutral-700 dark:bg-neutral-900" />
           </label>
-          <label className="flex flex-col gap-1">
+          <label className="flex min-w-0 flex-col gap-1">
             <span className="text-xs text-neutral-500 dark:text-neutral-400">Category</span>
             <select name="category" defaultValue={categoryId ?? ""} key={`category-${categoryId ?? ""}`} className="rounded-md border border-neutral-300 px-2 py-1.5 dark:border-neutral-700 dark:bg-neutral-900">
               <option value="">All categories</option>
@@ -118,7 +118,7 @@ export default async function TransactionsPage({
               ))}
             </select>
           </label>
-          <label className="flex flex-col gap-1">
+          <label className="flex min-w-0 flex-col gap-1">
             <span className="text-xs text-neutral-500 dark:text-neutral-400">Flow</span>
             <select name="flow" defaultValue={flowType ?? ""} key={`flow-${flowType ?? ""}`} className="rounded-md border border-neutral-300 px-2 py-1.5 dark:border-neutral-700 dark:bg-neutral-900">
               <option value="">All flows</option>
@@ -127,7 +127,7 @@ export default async function TransactionsPage({
               ))}
             </select>
           </label>
-          <label className="flex flex-col gap-1">
+          <label className="flex min-w-0 flex-col gap-1">
             <span className="text-xs text-neutral-500 dark:text-neutral-400">Type</span>
             <select name="type" defaultValue={typeParam ?? ""} key={`type-${typeParam ?? ""}`} className="rounded-md border border-neutral-300 px-2 py-1.5 dark:border-neutral-700 dark:bg-neutral-900">
               <option value="">Debit + credit</option>

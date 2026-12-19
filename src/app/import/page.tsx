@@ -34,20 +34,20 @@ export default async function ImportPage() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-left text-neutral-500 dark:text-neutral-400">
-                  <th className="py-1">When</th><th>File</th><th>Account</th><th>Format</th><th>Inserted</th><th>Duplicates</th><th>Status</th><th></th>
+                  <th className="px-2 py-1">When</th><th className="px-2">File</th><th className="px-2">Account</th><th className="px-2">Format</th><th className="px-2 text-right">Inserted</th><th className="px-2 text-right">Duplicates</th><th className="px-2">Status</th><th className="px-2"></th>
                 </tr>
               </thead>
               <tbody>
                 {batches.map((b) => (
                   <tr key={b.id} className="border-t border-neutral-100 dark:border-neutral-800">
-                    <td className="whitespace-nowrap py-1.5">{new Date(b.createdAt).toLocaleString("en-AU")}</td>
-                    <td>{b.filename}</td>
-                    <td>{b.accountName}</td>
-                    <td>{b.format}</td>
-                    <td>{b.rowsInserted}</td>
-                    <td>{b.rowsSkippedDuplicate}</td>
-                    <td>{b.status}</td>
-                    <td>{b.status === "committed" && <RollbackButton batchId={b.id} />}</td>
+                    <td className="px-2 py-1.5 whitespace-nowrap">{new Date(b.createdAt).toLocaleString("en-AU")}</td>
+                    <td className="px-2 [overflow-wrap:anywhere]">{b.filename}</td>
+                    <td className="px-2">{b.accountName}</td>
+                    <td className="px-2">{b.format}</td>
+                    <td className="px-2 text-right">{b.rowsInserted}</td>
+                    <td className="px-2 text-right">{b.rowsSkippedDuplicate}</td>
+                    <td className="px-2">{b.status}</td>
+                    <td className="px-2">{b.status === "committed" && <RollbackButton batchId={b.id} />}</td>
                   </tr>
                 ))}
                 {batches.length === 0 && (

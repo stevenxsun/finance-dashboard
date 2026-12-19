@@ -88,7 +88,7 @@ export default async function TrendsPage({
         <section className="rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <h2 className="font-semibold">{GRANULARITY_LABELS[granularity]} trend</h2>
-            <AutoSubmitForm action="/trends" className="ml-auto flex gap-2">
+            <AutoSubmitForm action="/trends" className="ml-auto flex min-w-0 flex-wrap gap-2">
               {filters.from && <input type="hidden" name="from" value={filters.from} />}
               {filters.to && <input type="hidden" name="to" value={filters.to} />}
               <input type="hidden" name="account" value={filters.account} />
@@ -114,16 +114,16 @@ export default async function TrendsPage({
             <h2 className="mb-2 font-semibold">Category totals</h2>
             <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead><tr className="text-left text-neutral-500 dark:text-neutral-400"><th className="py-1">Category</th><th>Flow</th><th>In</th><th>Out</th><th>Net</th><th>Count</th></tr></thead>
+              <thead><tr className="text-left text-neutral-500 dark:text-neutral-400"><th className="px-2 py-1">Category</th><th className="px-2">Flow</th><th className="px-2 text-right">In</th><th className="px-2 text-right">Out</th><th className="px-2 text-right">Net</th><th className="px-2 text-right">Count</th></tr></thead>
               <tbody>
                 {totals.map((t) => (
                   <tr key={t.categoryId} className="border-t border-neutral-100 dark:border-neutral-800">
-                    <td className="py-1.5"><Link className="underline" href={txQs({ category: t.categoryId })}>{t.categoryName}</Link></td>
-                    <td><span className={`rounded-full border px-1.5 py-0.5 text-[10px] ${FLOW_TYPE_BADGE_CLASSES[t.flowType]}`}>{FLOW_TYPE_SHORT_LABELS[t.flowType]}</span></td>
-                    <td>{formatMoney(t.creditsCents)}</td>
-                    <td>{formatMoney(t.debitsCents)}</td>
-                    <td>{formatMoney(t.netCents)}</td>
-                    <td>{t.count}</td>
+                    <td className="px-2 py-1.5"><Link className="underline" href={txQs({ category: t.categoryId })}>{t.categoryName}</Link></td>
+                    <td className="px-2"><span className={`rounded-full border px-1.5 py-0.5 text-[10px] ${FLOW_TYPE_BADGE_CLASSES[t.flowType]}`}>{FLOW_TYPE_SHORT_LABELS[t.flowType]}</span></td>
+                    <td className="px-2 text-right whitespace-nowrap">{formatMoney(t.creditsCents)}</td>
+                    <td className="px-2 text-right whitespace-nowrap">{formatMoney(t.debitsCents)}</td>
+                    <td className="px-2 text-right whitespace-nowrap">{formatMoney(t.netCents)}</td>
+                    <td className="px-2 text-right">{t.count}</td>
                   </tr>
                 ))}
               </tbody>
@@ -134,13 +134,13 @@ export default async function TrendsPage({
             <h2 className="mb-2 font-semibold">Merchant leaderboard (spend)</h2>
             <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead><tr className="text-left text-neutral-500 dark:text-neutral-400"><th className="py-1">Merchant</th><th>Spend</th><th>Count</th></tr></thead>
+              <thead><tr className="text-left text-neutral-500 dark:text-neutral-400"><th className="px-2 py-1">Merchant</th><th className="px-2 text-right">Spend</th><th className="px-2 text-right">Count</th></tr></thead>
               <tbody>
                 {merchants.map((m) => (
                   <tr key={m.merchant} className="border-t border-neutral-100 dark:border-neutral-800">
-                    <td className="py-1.5"><Link className="underline" href={txQs({ merchant: m.merchant })}>{m.merchant}</Link></td>
-                    <td>{formatMoney(m.spendCents)}</td>
-                    <td>{m.count}</td>
+                    <td className="px-2 py-1.5 [overflow-wrap:anywhere]"><Link className="underline" href={txQs({ merchant: m.merchant })}>{m.merchant}</Link></td>
+                    <td className="px-2 text-right whitespace-nowrap">{formatMoney(m.spendCents)}</td>
+                    <td className="px-2 text-right">{m.count}</td>
                   </tr>
                 ))}
               </tbody>

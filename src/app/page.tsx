@@ -181,16 +181,16 @@ export default async function OverviewPage({
             <h2 className="mb-2 font-semibold">Latest balances</h2>
             <ul className="space-y-3 text-sm">
               {balances.map((b) => (
-                <li key={b.account.id} className="flex items-center justify-between">
-                  <span>
+                <li key={b.account.id} className="flex items-center justify-between gap-3">
+                  <span className="min-w-0">
                     {b.account.name}
                     <span className="block text-xs text-neutral-500 dark:text-neutral-400">
                       {b.count.toLocaleString()} transactions · {b.minDate ?? "-"} to {b.maxDate ?? "-"}
                     </span>
                   </span>
-                  <span className="font-semibold">
+                  <span className="shrink-0 text-right font-semibold">
                     {b.latestBalanceCents === null ? "-" : formatMoney(b.latestBalanceCents)}
-                    <span className="block text-xs font-normal text-neutral-500 dark:text-neutral-400">{b.latestDate ?? ""}</span>
+                    <span className="block text-xs font-normal whitespace-nowrap text-neutral-500 dark:text-neutral-400">{b.latestDate ?? ""}</span>
                   </span>
                 </li>
               ))}

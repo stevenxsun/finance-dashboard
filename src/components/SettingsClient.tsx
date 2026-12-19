@@ -153,11 +153,11 @@ export default function SettingsClient({ categories, rules }: { categories: Cate
         <h2 className="mb-2 font-semibold">Merchant rules ({rules.length})</h2>
         <div className="max-h-96 overflow-auto">
           <table className="w-full text-sm">
-            <thead><tr className="text-left text-neutral-500 dark:text-neutral-400"><th className="py-1">Merchant</th><th>Account</th><th>Category</th><th>Source</th><th></th></tr></thead>
+            <thead><tr className="text-left text-neutral-500 dark:text-neutral-400"><th className="px-2 py-1">Merchant</th><th className="px-2">Account</th><th className="px-2">Category</th><th className="px-2">Source</th><th className="px-2"></th></tr></thead>
             <tbody>
               {rules.map((r) => (
                 <tr key={r.id} className="border-t border-neutral-100 dark:border-neutral-800">
-                  <td className="py-1.5">
+                  <td className="px-2 py-1.5 [overflow-wrap:anywhere]">
                     {r.merchantKey}
                     {r.isPattern && (
                       <span
@@ -168,10 +168,10 @@ export default function SettingsClient({ categories, rules }: { categories: Cate
                       </span>
                     )}
                   </td>
-                  <td>{r.accountName}</td>
-                  <td>{r.categoryName}</td>
-                  <td>{r.source}</td>
-                  <td><button onClick={() => deleteRule(r.id)} disabled={busy} className="rounded-md border border-neutral-300 px-2 py-1 text-xs dark:border-neutral-700">Delete</button></td>
+                  <td className="px-2">{r.accountName}</td>
+                  <td className="px-2">{r.categoryName}</td>
+                  <td className="px-2">{r.source}</td>
+                  <td className="px-2"><button onClick={() => deleteRule(r.id)} disabled={busy} className="rounded-md border border-neutral-300 px-2 py-1 text-xs dark:border-neutral-700">Delete</button></td>
                 </tr>
               ))}
             </tbody>

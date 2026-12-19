@@ -413,7 +413,7 @@ export default function ReviewClient({ items, categories, totals: initialTotals,
             </div>
           </div>
 
-          <div className="mt-3 grid grid-cols-3 gap-2 text-sm">
+          <div className="mt-3 grid grid-cols-1 gap-2 text-sm sm:grid-cols-3">
             <div className="rounded-md bg-neutral-50 p-2 dark:bg-neutral-900">
               <p className="text-xs text-neutral-500 dark:text-neutral-400">Debits</p>
               <p className="font-medium text-red-600 dark:text-red-400">{formatMoney(current.debitCents)}</p>
@@ -424,7 +424,7 @@ export default function ReviewClient({ items, categories, totals: initialTotals,
             </div>
             <div className="rounded-md bg-neutral-50 p-2 dark:bg-neutral-900">
               <p className="text-xs text-neutral-500 dark:text-neutral-400">Accounts</p>
-              <p className="font-medium">{current.accounts.map((a) => a.name).join(", ")}</p>
+              <p className="font-medium break-words">{current.accounts.map((a) => a.name).join(", ")}</p>
             </div>
           </div>
 
@@ -533,7 +533,7 @@ export default function ReviewClient({ items, categories, totals: initialTotals,
           </div>
 
           {/* Transaction preview with single-row apply */}
-          <div className="mt-4 overflow-x-auto rounded-md border border-neutral-200 dark:border-neutral-800">
+          <div className="mt-4 overflow-x-auto overscroll-x-contain rounded-md border border-neutral-200 dark:border-neutral-800">
             <table className="w-full text-sm">
               <thead>
                 <tr className="bg-neutral-50 text-left text-neutral-500 dark:text-neutral-400 dark:bg-neutral-900">

@@ -96,17 +96,17 @@ export default function FiltersBar({ accounts }: { accounts: AccountOption[] }) 
         ))}
       </div>
       <form onSubmit={onSubmit} className="flex flex-wrap items-end gap-2 text-sm">
-        <label className="flex flex-col gap-1">
+        <label className="flex min-w-0 flex-col gap-1">
           <span className="text-xs text-neutral-500 dark:text-neutral-400">From</span>
           <input type="date" name="from" defaultValue={values.from ?? ""} key={`from-${values.from ?? ""}`} className="rounded-md border border-neutral-300 px-2 py-1.5 dark:border-neutral-700 dark:bg-neutral-900" />
         </label>
-        <label className="flex flex-col gap-1">
+        <label className="flex min-w-0 flex-col gap-1">
           <span className="text-xs text-neutral-500 dark:text-neutral-400">To</span>
           <input type="date" name="to" defaultValue={values.to ?? ""} key={`to-${values.to ?? ""}`} className="rounded-md border border-neutral-300 px-2 py-1.5 dark:border-neutral-700 dark:bg-neutral-900" />
         </label>
-        <label className="flex flex-col gap-1">
+        <label className="flex min-w-0 flex-col gap-1">
           <span className="text-xs text-neutral-500 dark:text-neutral-400">Account</span>
-          <select name="account" defaultValue={account} key={`account-${account}`} className="rounded-md border border-neutral-300 px-2 py-1.5 dark:border-neutral-700 dark:bg-neutral-900">
+          <select name="account" defaultValue={account} key={`account-${account}`} className="w-full max-w-full rounded-md border border-neutral-300 px-2 py-1.5 dark:border-neutral-700 dark:bg-neutral-900">
             <option value="all">All accounts</option>
             {accounts.map((a) => (
               <option key={a.slug} value={a.slug}>{a.name}</option>

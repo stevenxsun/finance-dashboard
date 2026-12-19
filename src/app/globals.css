@@ -38,6 +38,17 @@ textarea::placeholder {
   opacity: 1;
 }
 
+/* Form controls never exceed their container (a select's intrinsic
+   width follows its longest option, e.g. a long account name). */
+select {
+  max-width: 100%;
+}
+input,
+select,
+textarea {
+  min-width: 0;
+}
+
 /* Mobile: 16px form controls stop iOS Safari auto-zooming on focus;
    long unbroken merchant strings wrap instead of stretching the page. */
 @media (max-width: 639px) {
