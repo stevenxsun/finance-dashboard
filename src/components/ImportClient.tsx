@@ -169,6 +169,7 @@ export default function ImportClient({
                         categories={categories.map((c) => ({ name: c }))}
                         ariaLabel="Category"
                         inputClassName="w-full min-w-44 rounded-md border border-neutral-300 px-2 py-1 dark:border-neutral-700 dark:bg-neutral-900"
+                        direction={r.isDebit ? "debit" : "credit"}
                       />
                       <span className="text-xs text-neutral-500 dark:text-neutral-400">
                         via{" "}

@@ -1,3 +1,4 @@
+import { isDirectionAllowed, type FlowType } from "./flow-types";
 import { formatMoney } from "./format";
 import { UNCATEGORISED } from "./holistic";
 import { merchantKey } from "./merchant";
@@ -605,6 +606,23 @@ export function attachSuggestions(
   items: MerchantQueueItem[],
   evidence: MerchantEvidence[],
   patternEvidence: MerchantEvidence[] = [],
+  categoryFlows?: Map<string, FlowType>,
 ): MerchantQueueItem[] {
-  return items.map((item) => ({ ...item, suggestion: suggestForMerchant(item.key, evidence, patternEvidence) }));
+  return items.map((item) => {
+    const suggestion = suggestForMerchant(item.key, evidence, patternEvidence);
+    // Direction rule: drop a suggestion the group's rows cannot take
+    // (a mixed-direction group needs a both-directions category).
+    if (suggestion && categoryFlows) {
+      const flow = categoryFlows.get(suggestion.categoryName);
+      if (flow) {
+        const hasDebit = item.debitCents > 0;
+        const hasCredit = item.creditCents > 0;
+        const ok =
+          (!hasDebit || isDirectionAllowed(suggestion.categoryName, flow, true)) &&
+          (!hasCredit || isDirectionAllowed(suggestion.categoryName, flow, false));
+        if (!ok) return { ...item, suggestion: null };
+      }
+    }
+    return { ...item, suggestion };
+  });
 }

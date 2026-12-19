@@ -250,7 +250,8 @@ export default function ReviewClient({ items, categories, totals: initialTotals,
     dispatchCount(typeof body.remaining === "number" ? body.remaining : queueTotals(nextQueue).transactions);
     setMessage(
       `Categorised ${body.changed} transaction(s) as ${body.categoryName}` +
-        (body.skippedOverride > 0 ? ` (${body.skippedOverride} with a single override skipped)` : ""),
+        (body.skippedOverride > 0 ? ` (${body.skippedOverride} with a single override skipped)` : "") +
+        (body.skippedDirection > 0 ? ` (${body.skippedDirection} skipped — category takes the other direction)` : ""),
     );
     router.refresh();
   }
@@ -465,6 +466,7 @@ export default function ReviewClient({ items, categories, totals: initialTotals,
                   placeholder="Type to search categories…"
                   ariaLabel="Category"
                   inputClassName="w-full rounded-md border border-neutral-300 px-2 py-2 dark:border-neutral-700 dark:bg-neutral-900"
+                  direction={current.creditCents === 0 ? "debit" : current.debitCents === 0 ? "credit" : undefined}
                 />
                 {matchedCategory && (
                   <span className="whitespace-nowrap rounded-full border border-neutral-300 px-2 py-0.5 text-xs dark:border-neutral-700">

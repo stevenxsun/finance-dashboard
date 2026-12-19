@@ -3,6 +3,7 @@ import { z } from "zod";
 import { getDb } from "./db/client";
 import { accounts, categories, categoryEdits, importBatches, merchantRules, transactions } from "./db/schema";
 import { getOrCreateCategory } from "./edits";
+import { isDirectionAllowed, type FlowType } from "./flow-types";
 import { assignSourceHashes } from "./hash";
 import { UNCATEGORISED } from "./holistic";
 import { balanceWarnings, coverageWarnings, suggestCategory, type RuleLike } from "./parsers/categorize";
@@ -47,13 +48,17 @@ async function loadRulesAndCategories() {
     .from(merchantRules)
     .innerJoin(accounts, eq(merchantRules.accountId, accounts.id))
     .innerJoin(categories, eq(merchantRules.categoryId, categories.id));
-  const catRows = await db.select({ name: categories.name }).from(categories);
-  return { rules: ruleRows as RuleLike[], categoryNames: catRows.map((c) => c.name) };
+  const catRows = await db.select({ name: categories.name, flowType: categories.flowType }).from(categories);
+  return {
+    rules: ruleRows as RuleLike[],
+    categoryNames: catRows.map((c) => c.name),
+    categoryFlows: new Map(catRows.map((c) => [c.name, c.flowType])),
+  };
 }
 
 export async function buildPreview(parse: ParseResult, accountSlug: string): Promise<PreviewResult> {
   const db = getDb();
-  const { rules, categoryNames } = await loadRulesAndCategories();
+  const { rules, categoryNames, categoryFlows } = await loadRulesAndCategories();
   const hashed = assignSourceHashes(
     parse.rows.map((r) => ({
       accountSlug,
@@ -82,9 +87,10 @@ export async function buildPreview(parse: ParseResult, accountSlug: string): Pro
 
   const rows: PreviewRow[] = hashed.map((h) => {
     const suggestion = suggestCategory(
-      { accountSlug, merchant: h.merchant, description: h.description, csvCategory: h.csvCategory },
+      { accountSlug, merchant: h.merchant, description: h.description, csvCategory: h.csvCategory, isDebit: h.isDebit },
       rules,
       categoryNames,
+      categoryFlows,
     );
     return {
       date: h.date,
@@ -197,6 +203,17 @@ export async function confirmImport(params: {
       if (!cat) {
         cat = await getOrCreateCategory(h.categoryName);
         categoryCache.set(h.categoryName, cat);
+      }
+      // Direction rule: a category that does not accept this row's
+      // direction (e.g. a debit assigned to an earned-income
+      // category in the preview) falls back to Uncategorised.
+      if (!isDirectionAllowed(cat.name, cat.flowType as FlowType, h.isDebit)) {
+        let uncat = categoryCache.get(UNCATEGORISED);
+        if (!uncat) {
+          uncat = await getOrCreateCategory(UNCATEGORISED);
+          categoryCache.set(UNCATEGORISED, uncat);
+        }
+        cat = uncat;
       }
       values.push({
         sourceHash: h.sourceHash,

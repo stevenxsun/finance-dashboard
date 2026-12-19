@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  allowedDirectionForCategory,
   categoryNetCents,
   defaultFlowTypeForCategoryName,
+  isDirectionAllowed,
   legacyOperatingSummary,
   parseFlowTypeParam,
+  resolveCategoryName,
   summarizeFlows,
   type FlowType,
 } from "@/lib/flow-types";
@@ -157,5 +160,37 @@ describe("parseFlowTypeParam", () => {
     expect(parseFlowTypeParam("bogus")).toBeUndefined();
     expect(parseFlowTypeParam(undefined)).toBeUndefined();
     expect(parseFlowTypeParam("")).toBeUndefined();
+  });
+});
+
+describe("category direction rules", () => {
+  it("earned categories take credits only", () => {
+    expect(allowedDirectionForCategory("Salary & Work Income", "earned_income")).toBe("credit");
+    expect(isDirectionAllowed("Salary & Work Income", "earned_income", false)).toBe(true);
+    expect(isDirectionAllowed("Salary & Work Income", "earned_income", true)).toBe(false);
+  });
+
+  it("living and mortgage categories take debits only", () => {
+    expect(allowedDirectionForCategory("Groceries & Supermarkets", "living_expense")).toBe("debit");
+    expect(isDirectionAllowed("Groceries & Supermarkets", "living_expense", true)).toBe(true);
+    expect(isDirectionAllowed("Groceries & Supermarkets", "living_expense", false)).toBe(false);
+    expect(allowedDirectionForCategory("Mortgage & Loan Payments", "mortgage")).toBe("debit");
+  });
+
+  it("Refunds & Credits is the credit-side living category", () => {
+    expect(allowedDirectionForCategory("Refunds & Credits", "living_expense")).toBe("credit");
+    expect(isDirectionAllowed("Refunds & Credits", "living_expense", false)).toBe(true);
+    expect(isDirectionAllowed("Refunds & Credits", "living_expense", true)).toBe(false);
+  });
+
+  it("non-operating, internal and Uncategorised accept both", () => {
+    expect(allowedDirectionForCategory("Capital & Family Transfers", "non_operating")).toBe("both");
+    expect(allowedDirectionForCategory("Card Repayment (Internal)", "internal")).toBe("both");
+    expect(allowedDirectionForCategory("Uncategorised", "living_expense")).toBe("both");
+  });
+
+  it("resolves merged category names to the survivor", () => {
+    expect(resolveCategoryName("Deposits & Transfers In")).toBe("Capital & Family Transfers");
+    expect(resolveCategoryName("Groceries & Supermarkets")).toBe("Groceries & Supermarkets");
   });
 });

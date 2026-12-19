@@ -1,4 +1,18 @@
-import { FLOW_TYPES, type FlowType } from "./flow-types";
+import { FLOW_TYPES, isDirectionAllowed, type FlowType } from "./flow-types";
+
+/**
+ * Keep only categories that accept the given transaction direction
+ * (direction rule: earned categories take credits, living/mortgage
+ * take debits). Categories without a flow type pass through — the
+ * server enforces the rule regardless.
+ */
+export function filterByDirection(
+  categories: PickerCategory[],
+  direction: "debit" | "credit" | undefined,
+): PickerCategory[] {
+  if (!direction) return categories;
+  return categories.filter((c) => !c.flowType || isDirectionAllowed(c.name, c.flowType, direction === "debit"));
+}
 
 export interface PickerCategory {
   name: string;

@@ -2,7 +2,13 @@ import { randomUUID } from "node:crypto";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { getDb } from "./db/client";
 import { accounts, categories, categoryEdits, merchantRules, transactions } from "./db/schema";
-import { defaultFlowTypeForCategoryName, type FlowType } from "./flow-types";
+import {
+  allowedDirectionForCategory,
+  defaultFlowTypeForCategoryName,
+  isDirectionAllowed,
+  resolveCategoryName,
+  type FlowType,
+} from "./flow-types";
 import {
   exactRuleMatchesPattern,
   matchesPatternScope,
@@ -67,7 +73,7 @@ export interface CategoryRef {
  */
 export async function getOrCreateCategory(name: string, flowType?: FlowType): Promise<CategoryRef> {
   const db = getDb();
-  const trimmed = name.trim();
+  const trimmed = resolveCategoryName(name);
   if (!trimmed) throw new Error("Category name is required");
   const existing = await db.select().from(categories).where(eq(categories.name, trimmed)).limit(1);
   if (existing[0]) return { id: existing[0].id, name: existing[0].name, flowType: existing[0].flowType };
@@ -123,6 +129,8 @@ export interface EditResult {
   changed: number;
   groupId: string;
   categoryName: string;
+  /** Rows left untouched because the category does not accept their direction. */
+  skippedDirection?: number;
 }
 
 /** Apply a category change to one transaction, or to all of its merchant's transactions on the account. */
@@ -139,6 +147,12 @@ export async function applyCategoryEdit(params: {
   const groupId = randomUUID();
 
   if (params.scope === "single") {
+    if (!isDirectionAllowed(category.name, category.flowType, tx.isDebit)) {
+      const allowed = allowedDirectionForCategory(category.name, category.flowType);
+      throw new Error(
+        `"${category.name}" takes ${allowed}s only — this transaction is a ${tx.isDebit ? "debit" : "credit"}. Choose a category that accepts ${tx.isDebit ? "debits" : "credits"}.`,
+      );
+    }
     const changed = await applyToTransactions([tx.id], category.id, category.flowType, "single", groupId, true);
     return { changed, groupId, categoryName: category.name };
   }
@@ -149,23 +163,33 @@ export async function applyCategoryEdit(params: {
   // digit-only merchants) and align exact rules under the pattern.
   const identity = ruleForMerchantEdit(tx.merchant);
   const candidates = await db
-    .select({ id: transactions.id, merchant: transactions.merchant, hasSingleOverride: transactions.hasSingleOverride })
+    .select({
+      id: transactions.id,
+      merchant: transactions.merchant,
+      hasSingleOverride: transactions.hasSingleOverride,
+      isDebit: transactions.isDebit,
+    })
     .from(transactions)
     .where(eq(transactions.accountId, tx.accountId));
-  const targetIds = candidates
-    .filter((c) => matchesPatternScope(c.merchant, identity.key) && !c.hasSingleOverride)
-    .map((c) => c.id);
+  const scoped = candidates.filter((c) => matchesPatternScope(c.merchant, identity.key) && !c.hasSingleOverride);
+  // Direction rule: rows whose direction the category does not accept
+  // are left untouched (e.g. a refund credit under a debit-only
+  // merchant pattern stays for separate handling).
+  const targetIds = scoped.filter((c) => isDirectionAllowed(category.name, category.flowType, c.isDebit)).map((c) => c.id);
+  const skippedDirection = scoped.length - targetIds.length;
 
   await upsertMerchantRule(tx.accountId, identity, category.id);
   if (identity.isPattern) await alignExactRulesToPattern(tx.accountId, identity.key, category.id);
 
   const changed = await applyToTransactions(targetIds, category.id, category.flowType, "merchant", groupId, false);
-  return { changed, groupId, categoryName: category.name };
+  return { changed, groupId, categoryName: category.name, skippedDirection };
 }
 
 export interface ReviewMerchantEditResult extends EditResult {
   /** Uncategorised rows left untouched because they carry a single override. */
   skippedOverride: number;
+  /** Uncategorised rows left untouched because the category rejects their direction. */
+  skippedDirection: number;
   /** Accounts the merchant rule was upserted for. */
   accounts: number;
   /** Ids of the transactions actually changed (for synchronous UI updates). */
@@ -215,8 +239,16 @@ export async function applyReviewMerchantEdit(params: {
     .where(eq(transactions.categoryId, uncat[0].id));
   const group = candidates.filter((c) => matchesPatternScope(c.merchant, patternKey));
   if (group.length === 0) throw new Error("No uncategorised transactions for this merchant");
-  const targets = group.filter((c) => !c.hasSingleOverride);
-  const skippedOverride = group.length - targets.length;
+  const noOverride = group.filter((c) => !c.hasSingleOverride);
+  const skippedOverride = group.length - noOverride.length;
+  // Direction rule: rows whose direction the category does not accept
+  // stay in the queue for separate handling.
+  const targets = noOverride.filter((c) => isDirectionAllowed(category.name, category.flowType, c.isDebit));
+  const skippedDirection = noOverride.length - targets.length;
+  if (targets.length === 0) {
+    const allowed = allowedDirectionForCategory(category.name, category.flowType);
+    throw new Error(`"${category.name}" takes ${allowed}s only — none of this merchant's queued transactions match.`);
+  }
 
   const identity = ruleForMerchantEdit(group[0].merchant);
   const accountIds = [...new Set(group.map((c) => c.accountId))];
@@ -259,6 +291,7 @@ export async function applyReviewMerchantEdit(params: {
     groupId,
     categoryName: category.name,
     skippedOverride,
+    skippedDirection,
     accounts: accountIds.length,
     changedIds: targets.map((c) => c.id),
     changedDebitCents,

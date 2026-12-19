@@ -1,3 +1,4 @@
+import { allowedDirectionForCategory, defaultFlowTypeForCategoryName, resolveCategoryName } from "../flow-types";
 import { UNCATEGORISED } from "../holistic";
 import { merchantKey, normalizeMerchant } from "../merchant";
 import { merchantPatternKey } from "../merchant-pattern";
@@ -29,35 +30,48 @@ const KEYWORD_RULES: { keywords: string[]; category: string }[] = [
  * 6. 'Uncategorised'
  */
 export function suggestCategory(
-  row: Pick<ParsedRow, "accountSlug" | "merchant" | "description" | "csvCategory">,
+  row: Pick<ParsedRow, "accountSlug" | "merchant" | "description" | "csvCategory" | "isDebit">,
   rules: RuleLike[],
   existingCategories: string[],
+  categoryFlows?: Map<string, import("../flow-types").FlowType>,
 ): { category: string; source: "rule" | "rule-pattern" | "rule-contains" | "csv" | "keyword" | "uncategorised" } {
+  // Direction rule: a suggestion is only usable if the category
+  // accepts this row's direction; otherwise fall through to the
+  // next tier (a refund credit under a debit-only merchant rule
+  // should not land in that category).
+  const compatible = (categoryName: string): boolean => {
+    const resolved = resolveCategoryName(categoryName);
+    const flow = categoryFlows?.get(resolved) ?? defaultFlowTypeForCategoryName(resolved);
+    const allowed = allowedDirectionForCategory(resolved, flow);
+    return allowed === "both" || (allowed === "debit") === row.isDebit;
+  };
+
   const key = merchantKey(row.merchant);
   const exact = rules.find((r) => r.accountSlug === row.accountSlug && !r.isPattern && r.merchantKey === key);
-  if (exact) return { category: exact.categoryName, source: "rule" };
+  if (exact && compatible(exact.categoryName)) return { category: resolveCategoryName(exact.categoryName), source: "rule" };
 
   const patternKey = merchantPatternKey(row.merchant);
   const pattern = rules.find((r) => r.accountSlug === row.accountSlug && r.isPattern && r.merchantKey === patternKey);
-  if (pattern) return { category: pattern.categoryName, source: "rule-pattern" };
+  if (pattern && compatible(pattern.categoryName)) return { category: resolveCategoryName(pattern.categoryName), source: "rule-pattern" };
 
   const normalizedDesc = normalizeMerchant(row.description);
   const contains = rules.find(
     (r) =>
       r.accountSlug === row.accountSlug && !r.isPattern && r.merchantKey.length >= 4 && normalizedDesc.includes(r.merchantKey),
   );
-  if (contains) return { category: contains.categoryName, source: "rule-contains" };
+  if (contains && compatible(contains.categoryName)) return { category: resolveCategoryName(contains.categoryName), source: "rule-contains" };
 
   if (row.csvCategory) {
     const match = existingCategories.find((c) => c.toLowerCase() === row.csvCategory!.trim().toLowerCase());
-    if (match) return { category: match, source: "csv" };
+    if (match && compatible(match)) return { category: match, source: "csv" };
   }
 
   const haystack = `${key} ${normalizedDesc}`;
   for (const rule of KEYWORD_RULES) {
     if (rule.keywords.some((k) => haystack.includes(k))) {
       const existing = existingCategories.find((c) => c.toLowerCase() === rule.category.toLowerCase());
-      return { category: existing ?? rule.category, source: "keyword" };
+      const category = existing ?? rule.category;
+      if (compatible(category)) return { category, source: "keyword" };
     }
   }
 

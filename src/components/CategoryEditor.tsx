@@ -12,9 +12,10 @@ interface Props {
   originalCategory: string;
   categories: PickerCategory[];
   merchant: string;
+  isDebit: boolean;
 }
 
-export default function CategoryEditor({ transactionId, currentCategory, originalCategory, categories, merchant }: Props) {
+export default function CategoryEditor({ transactionId, currentCategory, originalCategory, categories, merchant, isDebit }: Props) {
   const router = useRouter();
   // Unsaved typing only; null means "show the server category", so an
   // Undo/Revert refresh is reflected immediately.
@@ -67,7 +68,7 @@ export default function CategoryEditor({ transactionId, currentCategory, origina
   return (
     <div className="min-w-56 space-y-1">
       <div className="flex gap-1">
-        <CategoryPicker value={value} onChange={setDraft} categories={categories} ariaLabel="Category" />
+        <CategoryPicker value={value} onChange={setDraft} categories={categories} ariaLabel="Category" direction={isDebit ? "debit" : "credit"} />
         <button onClick={apply} disabled={busy || value.trim() === currentCategory} className="rounded-md bg-neutral-900 px-2 py-1 text-sm text-white disabled:opacity-40 dark:bg-white dark:text-neutral-900">
           Save
         </button>

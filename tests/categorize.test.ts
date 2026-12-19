@@ -108,3 +108,45 @@ describe("coverageWarnings", () => {
     expect(warnings.some((w) => w.includes("gap"))).toBe(true);
   });
 });
+
+describe("suggestCategory direction rule", () => {
+  const flows = new Map<string, "earned_income" | "living_expense" | "non_operating">([
+    ["Groceries & Supermarkets", "living_expense"],
+    ["Salary & Work Income", "earned_income"],
+    ["Capital & Family Transfers", "non_operating"],
+  ]);
+
+  it("skips a debit-only rule category for a credit row", () => {
+    const r = row({ isDebit: false });
+    expect(suggestCategory(r, rules, categories, flows)).toEqual({ category: "Uncategorised", source: "uncategorised" });
+  });
+
+  it("skips a credit-only rule category for a debit row", () => {
+    const salaryRules: RuleLike[] = [
+      { accountSlug: "offset", merchantKey: "FAKE GROCER", categoryName: "Salary & Work Income" },
+    ];
+    expect(suggestCategory(row({}), salaryRules, categories, flows).source).toBe("uncategorised");
+    expect(suggestCategory(row({ isDebit: false }), salaryRules, categories, flows)).toEqual({
+      category: "Salary & Work Income",
+      source: "rule",
+    });
+  });
+
+  it("accepts both directions for non-operating categories", () => {
+    const capRules: RuleLike[] = [
+      { accountSlug: "offset", merchantKey: "FAKE GROCER", categoryName: "Capital & Family Transfers" },
+    ];
+    expect(suggestCategory(row({}), capRules, categories, flows).source).toBe("rule");
+    expect(suggestCategory(row({ isDebit: false }), capRules, categories, flows).source).toBe("rule");
+  });
+
+  it("resolves merged category names in rules", () => {
+    const depRules: RuleLike[] = [
+      { accountSlug: "offset", merchantKey: "FAKE GROCER", categoryName: "Deposits & Transfers In" },
+    ];
+    expect(suggestCategory(row({}), depRules, categories, flows)).toEqual({
+      category: "Capital & Family Transfers",
+      source: "rule",
+    });
+  });
+});

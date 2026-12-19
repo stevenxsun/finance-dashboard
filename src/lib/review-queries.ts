@@ -88,8 +88,9 @@ export async function getReviewData(sort: QueueSort): Promise<ReviewData> {
     categoryName: r.categoryName,
     count: r.n,
   }));
+  const categoryFlows = new Map((await getReviewCategories()).map((c) => [c.name, c.flowType]));
   const items = sortQueue(
-    attachSuggestions(groupUncategorised(rows), buildEvidence(evidence), buildPatternEvidence(evidence)),
+    attachSuggestions(groupUncategorised(rows), buildEvidence(evidence), buildPatternEvidence(evidence), categoryFlows),
     sort,
   );
   return {

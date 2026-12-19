@@ -178,6 +178,7 @@ export default async function ReviewPage({
                             transactionId={r.id}
                             categories={categories}
                             suggestionName={suggestionForMerchant(r.merchant)}
+                            isDebit={r.isDebit}
                           />
                         </td>
                       </tr>

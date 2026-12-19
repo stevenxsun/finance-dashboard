@@ -10,10 +10,11 @@ interface Props {
   transactionId: string;
   categories: { id: string; name: string; flowType: FlowType }[];
   suggestionName?: string | null;
+  isDebit: boolean;
 }
 
 /** Inline single-transaction category assignment for the review list view. */
-export default function ReviewRowAssign({ transactionId, categories, suggestionName }: Props) {
+export default function ReviewRowAssign({ transactionId, categories, suggestionName, isDebit }: Props) {
   const router = useRouter();
   const [value, setValue] = useState(suggestionName ?? "");
   const [busy, setBusy] = useState(false);
@@ -57,6 +58,7 @@ export default function ReviewRowAssign({ transactionId, categories, suggestionN
           categories={categories.map((c) => ({ name: c.name, flowType: c.flowType }))}
           placeholder="Category…"
           ariaLabel="Category"
+          direction={isDebit ? "debit" : "credit"}
         />
         <button
           onClick={apply}

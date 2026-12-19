@@ -187,6 +187,7 @@ export default async function TransactionsPage({
                       originalCategory={r.originalCategoryName}
                       categories={categoryNames}
                       merchant={r.merchant}
+                      isDebit={r.isDebit}
                     />
                   </td>
                 </tr>

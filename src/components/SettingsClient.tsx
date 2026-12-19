@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { FLOW_TYPES, FLOW_TYPE_LABELS, type FlowType } from "@/lib/flow-types";
+import { FLOW_TYPES, FLOW_TYPE_LABELS, allowedDirectionForCategory, directionLabel, type FlowType } from "@/lib/flow-types";
 
 interface Category { id: string; name: string; isCustom: boolean; flowType: FlowType }
 interface Rule { id: string; merchantKey: string; isPattern: boolean; source: string; accountName: string; categoryName: string }
@@ -127,6 +127,9 @@ export default function SettingsClient({ categories, rules }: { categories: Cate
                   <option key={ft} value={ft}>{FLOW_TYPE_LABELS[ft]}</option>
                 ))}
               </select>
+              <span className="rounded-full border border-neutral-300 px-2 py-0.5 text-xs text-neutral-500 dark:border-neutral-700 dark:text-neutral-400">
+                {directionLabel(allowedDirectionForCategory(c.name, c.flowType))}
+              </span>
               <input
                 value={renames[c.id] ?? ""}
                 onChange={(e) => setRenames((prev) => ({ ...prev, [c.id]: e.target.value }))}

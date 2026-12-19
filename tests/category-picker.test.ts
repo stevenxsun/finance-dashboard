@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  filterByDirection,
   filterCategories,
   flattenGroups,
   groupCategories,
@@ -111,5 +112,39 @@ describe("isNewCategoryName", () => {
     expect(isNewCategoryName(CATS, "Pet Care")).toBe(true);
     expect(isNewCategoryName(CATS, "groceries & supermarkets")).toBe(false);
     expect(isNewCategoryName(CATS, "  ")).toBe(false);
+  });
+});
+
+describe("filterByDirection", () => {
+  const cats: PickerCategory[] = [
+    { name: "Salary & Work Income", flowType: "earned_income" },
+    { name: "Groceries & Supermarkets", flowType: "living_expense" },
+    { name: "Refunds & Credits", flowType: "living_expense" },
+    { name: "Capital & Family Transfers", flowType: "non_operating" },
+    { name: "Uncategorised", flowType: "living_expense" },
+    { name: "No Flow" },
+  ];
+
+  it("keeps debit-accepting categories for a debit", () => {
+    expect(filterByDirection(cats, "debit").map((c) => c.name)).toEqual([
+      "Groceries & Supermarkets",
+      "Capital & Family Transfers",
+      "Uncategorised",
+      "No Flow",
+    ]);
+  });
+
+  it("keeps credit-accepting categories for a credit", () => {
+    expect(filterByDirection(cats, "credit").map((c) => c.name)).toEqual([
+      "Salary & Work Income",
+      "Refunds & Credits",
+      "Capital & Family Transfers",
+      "Uncategorised",
+      "No Flow",
+    ]);
+  });
+
+  it("returns everything when no direction is given", () => {
+    expect(filterByDirection(cats, undefined)).toHaveLength(cats.length);
   });
 });

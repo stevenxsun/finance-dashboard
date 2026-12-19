@@ -1,4 +1,19 @@
-import { INTERNAL_CATEGORY, OPERATING_EXCLUDED_CATEGORIES, REFUNDS_CATEGORY } from "./holistic";
+import { INTERNAL_CATEGORY, OPERATING_EXCLUDED_CATEGORIES, REFUNDS_CATEGORY, UNCATEGORISED } from "./holistic";
+
+/**
+ * Retired category names merged into another category (20 Dec 2026:
+ * "Deposits & Transfers In" merged into "Capital & Family Transfers"
+ * at the owner's request — they are the same thing). Resolving a
+ * merged name returns the surviving category so imports and edits
+ * can never resurrect the retired one.
+ */
+export const MERGED_CATEGORY_ALIASES: Record<string, string> = {
+  "Deposits & Transfers In": "Capital & Family Transfers",
+};
+
+export function resolveCategoryName(name: string): string {
+  return MERGED_CATEGORY_ALIASES[name.trim()] ?? name.trim();
+}
 
 /**
  * Flow types: the roll-up dimension on top of categories.
@@ -41,6 +56,40 @@ export const FLOW_TYPE_BADGE_CLASSES: Record<FlowType, string> = {
   non_operating: "border-purple-300 text-purple-700 dark:border-purple-800 dark:text-purple-400",
   internal: "border-neutral-300 text-neutral-500 dark:border-neutral-700",
 };
+
+/**
+ * Which transaction directions a category may hold. Categories should
+ * not mix credits and debits: earned-income categories take credits,
+ * living-expense and mortgage categories take debits. Refunds &
+ * Credits is the credit-side living category. Non-operating transfers
+ * and internal card repayments are two-sided by nature, and
+ * Uncategorised is the holding bucket, so those accept both.
+ */
+export type CategoryDirection = "debit" | "credit" | "both";
+
+export function allowedDirectionForCategory(name: string, flowType: FlowType): CategoryDirection {
+  if (name === REFUNDS_CATEGORY) return "credit";
+  if (name === UNCATEGORISED) return "both";
+  switch (flowType) {
+    case "earned_income":
+      return "credit";
+    case "living_expense":
+    case "mortgage":
+      return "debit";
+    default:
+      return "both";
+  }
+}
+
+export function isDirectionAllowed(name: string, flowType: FlowType, isDebit: boolean): boolean {
+  const allowed = allowedDirectionForCategory(name, flowType);
+  if (allowed === "both") return true;
+  return allowed === "debit" ? isDebit : !isDebit;
+}
+
+export function directionLabel(direction: CategoryDirection): string {
+  return direction === "debit" ? "Debits only" : direction === "credit" ? "Credits only" : "Both directions";
+}
 
 export function isFlowType(value: unknown): value is FlowType {
   return typeof value === "string" && (FLOW_TYPES as readonly string[]).includes(value);

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  filterByDirection,
   filterCategories,
   flattenGroups,
   groupCategories,
@@ -21,6 +22,8 @@ interface Props {
   ariaLabel?: string;
   disabled?: boolean;
   inputClassName?: string;
+  /** When set, only categories accepting this direction are offered. */
+  direction?: "debit" | "credit";
 }
 
 /**
@@ -34,12 +37,14 @@ interface Props {
 export default function CategoryPicker({
   value,
   onChange,
-  categories,
+  categories: allCategories,
   placeholder,
   ariaLabel = "Category",
   disabled = false,
   inputClassName = "w-full rounded-md border border-neutral-300 px-2 py-1 text-sm dark:border-neutral-700 dark:bg-neutral-900",
+  direction,
 }: Props) {
+  const categories = useMemo(() => filterByDirection(allCategories, direction), [allCategories, direction]);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState<string | null>(null); // null = not searching
   const [highlight, setHighlight] = useState(-1);
