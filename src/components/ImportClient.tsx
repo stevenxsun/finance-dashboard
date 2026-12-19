@@ -159,7 +159,7 @@ export default function ImportClient({
                   <tr key={r.sourceHash + i} className={`border-t border-neutral-100 dark:border-neutral-800 ${r.status === "duplicate" ? "opacity-50" : ""}`}>
                     <td className="px-3 py-2">{r.status === "new" ? "New" : "Duplicate"}</td>
                     <td className="whitespace-nowrap px-3 py-2">{r.date}</td>
-                    <td className="px-3 py-2">{r.description}<span className="block text-xs text-neutral-500 dark:text-neutral-400">{r.merchant}</span></td>
+                    <td className="px-3 py-2 [overflow-wrap:anywhere]">{r.description}<span className="block text-xs text-neutral-500 dark:text-neutral-400">{r.merchant}</span></td>
                     <td className="whitespace-nowrap px-3 py-2 text-right">{formatSigned(r.amountCents, r.isDebit)}</td>
                     <td className="px-3 py-2">
                       <CategoryPicker

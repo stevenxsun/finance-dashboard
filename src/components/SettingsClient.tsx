@@ -214,8 +214,8 @@ export default function SettingsClient({ categories, rules }: { categories: Cate
       <section className="rounded-lg border border-red-300 p-4 dark:border-red-900">
         <h2 className="mb-2 font-semibold text-red-700 dark:text-red-300">Reset all category edits</h2>
         <p className="text-sm text-neutral-500 dark:text-neutral-400">Restores every transaction to its original category, clears single overrides and manual/imported merchant rules, and clears edit history. Transactions themselves are not deleted.</p>
-        <form onSubmit={resetEdits} className="mt-3 flex gap-2">
-          <input value={resetText} onChange={(e) => setResetText(e.target.value)} placeholder='Type RESET to confirm' className="rounded-md border border-neutral-300 px-2 py-1.5 text-sm dark:border-neutral-700 dark:bg-neutral-900" />
+        <form onSubmit={resetEdits} className="mt-3 flex flex-wrap gap-2">
+          <input value={resetText} onChange={(e) => setResetText(e.target.value)} placeholder='Type RESET to confirm' className="min-w-0 flex-1 rounded-md border border-neutral-300 px-2 py-1.5 text-sm dark:border-neutral-700 dark:bg-neutral-900" />
           <button disabled={busy || resetText !== "RESET"} className="rounded-md bg-red-600 px-3 py-1.5 text-sm text-white disabled:opacity-50">Reset edits</button>
         </form>
       </section>

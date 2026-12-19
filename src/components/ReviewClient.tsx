@@ -548,7 +548,7 @@ export default function ReviewClient({ items, categories, totals: initialTotals,
                 {current.preview.map((tx) => (
                   <tr key={tx.id} className="border-t border-neutral-100 align-top dark:border-neutral-800">
                     <td className="whitespace-nowrap px-3 py-2">{tx.date}</td>
-                    <td className="px-3 py-2">
+                    <td className="px-3 py-2 [overflow-wrap:anywhere]">
                       {tx.description}
                       {tx.hasSingleOverride && (
                         <span className="block text-xs text-amber-700 dark:text-amber-400">single override</span>

@@ -21,7 +21,7 @@ function TopCategories({ rows, emptyText }: { rows: CategoryTotal[]; emptyText: 
     <ul className="space-y-1 text-sm">
       {rows.map((c) => (
         <li key={c.categoryId} className="flex justify-between gap-2">
-          <span>{c.categoryName}</span>
+          <span className="min-w-0 break-words">{c.categoryName}</span>
           <span className="whitespace-nowrap">{formatMoney(c.netCents)}</span>
         </li>
       ))}

@@ -67,7 +67,10 @@ export default function CategoryPicker({
     const el = inputRef.current;
     if (el) {
       const r = el.getBoundingClientRect();
-      setRect({ top: r.bottom + 4, left: r.left, width: Math.max(r.width, 240) });
+      // Keep the popover inside the viewport on narrow screens.
+      const width = Math.min(Math.max(r.width, 240), window.innerWidth - 16);
+      const left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8));
+      setRect({ top: r.bottom + 4, left, width });
     }
     setOpen(true);
   }

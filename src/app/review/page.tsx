@@ -160,7 +160,7 @@ export default async function ReviewPage({
                     {txPage.rows.map((r) => (
                       <tr key={r.id} className="border-t border-neutral-100 align-top dark:border-neutral-800">
                         <td className="whitespace-nowrap px-3 py-2">{r.date}</td>
-                        <td className="px-3 py-2">
+                        <td className="px-3 py-2 [overflow-wrap:anywhere]">
                           {r.description}
                           <span className="block text-xs text-neutral-500 dark:text-neutral-400">
                             {r.merchant}

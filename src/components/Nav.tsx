@@ -104,7 +104,7 @@ export default function Nav({ uncategorisedCount = null }: { uncategorisedCount?
             <Link
               key={link.href}
               href={buildTabHref(link.href, currentParams)}
-              className={`rounded-md px-3 py-1.5 text-sm ${
+              className={`rounded-md px-3 py-2 text-sm ${
                 pathname === link.href
                   ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900"
                   : "text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800"

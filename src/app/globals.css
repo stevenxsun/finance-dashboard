@@ -38,6 +38,16 @@ textarea::placeholder {
   opacity: 1;
 }
 
+/* Mobile: 16px form controls stop iOS Safari auto-zooming on focus;
+   long unbroken merchant strings wrap instead of stretching the page. */
+@media (max-width: 639px) {
+  input,
+  select,
+  textarea {
+    font-size: 1rem !important;
+  }
+}
+
 @media (prefers-color-scheme: dark) {
   :focus-visible {
     outline-color: #60a5fa;

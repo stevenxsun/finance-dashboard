@@ -112,6 +112,7 @@ export default async function TrendsPage({
         <div className="grid gap-6 lg:grid-cols-2">
           <section className="rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
             <h2 className="mb-2 font-semibold">Category totals</h2>
+            <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead><tr className="text-left text-neutral-500 dark:text-neutral-400"><th className="py-1">Category</th><th>Flow</th><th>In</th><th>Out</th><th>Net</th><th>Count</th></tr></thead>
               <tbody>
@@ -127,9 +128,11 @@ export default async function TrendsPage({
                 ))}
               </tbody>
             </table>
+            </div>
           </section>
           <section className="rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
             <h2 className="mb-2 font-semibold">Merchant leaderboard (spend)</h2>
+            <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead><tr className="text-left text-neutral-500 dark:text-neutral-400"><th className="py-1">Merchant</th><th>Spend</th><th>Count</th></tr></thead>
               <tbody>
@@ -142,6 +145,7 @@ export default async function TrendsPage({
                 ))}
               </tbody>
             </table>
+            </div>
           </section>
         </div>
       </div>
