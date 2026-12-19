@@ -76,7 +76,7 @@ export default function FiltersBar({ accounts }: { accounts: AccountOption[] }) 
   return (
     <div className="mb-4 space-y-3 rounded-lg border border-neutral-200 p-3 dark:border-neutral-800">
       <div className="flex flex-wrap items-center gap-1.5 text-xs">
-        <span className="mr-1 text-neutral-500">Period:</span>
+        <span className="mr-1 text-neutral-500 dark:text-neutral-400">Period:</span>
         <Link
           className={pill(activePeriod === periodKey(null, null))}
           href={periodHref(null, null)}
@@ -97,15 +97,15 @@ export default function FiltersBar({ accounts }: { accounts: AccountOption[] }) 
       </div>
       <form onSubmit={onSubmit} className="flex flex-wrap items-end gap-2 text-sm">
         <label className="flex flex-col gap-1">
-          <span className="text-xs text-neutral-500">From</span>
+          <span className="text-xs text-neutral-500 dark:text-neutral-400">From</span>
           <input type="date" name="from" defaultValue={values.from ?? ""} key={`from-${values.from ?? ""}`} className="rounded-md border border-neutral-300 px-2 py-1.5 dark:border-neutral-700 dark:bg-neutral-900" />
         </label>
         <label className="flex flex-col gap-1">
-          <span className="text-xs text-neutral-500">To</span>
+          <span className="text-xs text-neutral-500 dark:text-neutral-400">To</span>
           <input type="date" name="to" defaultValue={values.to ?? ""} key={`to-${values.to ?? ""}`} className="rounded-md border border-neutral-300 px-2 py-1.5 dark:border-neutral-700 dark:bg-neutral-900" />
         </label>
         <label className="flex flex-col gap-1">
-          <span className="text-xs text-neutral-500">Account</span>
+          <span className="text-xs text-neutral-500 dark:text-neutral-400">Account</span>
           <select name="account" defaultValue={account} key={`account-${account}`} className="rounded-md border border-neutral-300 px-2 py-1.5 dark:border-neutral-700 dark:bg-neutral-900">
             <option value="all">All accounts</option>
             {accounts.map((a) => (

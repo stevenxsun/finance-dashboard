@@ -137,7 +137,7 @@ export default function SettingsClient({ categories, rules }: { categories: Cate
             </li>
           ))}
         </ul>
-        <p className="mt-2 text-xs text-neutral-500">
+        <p className="mt-2 text-xs text-neutral-500 dark:text-neutral-400">
           Flow type decides how a category counts: earned income, living expenses, non-operating flows (investment/family
           transfers, loans), or internal (excluded). Change it here to move a whole category between the Overview blocks;
           use Transactions category edits for individual items. Renaming updates the name everywhere; transactions keep
@@ -150,7 +150,7 @@ export default function SettingsClient({ categories, rules }: { categories: Cate
         <h2 className="mb-2 font-semibold">Merchant rules ({rules.length})</h2>
         <div className="max-h-96 overflow-auto">
           <table className="w-full text-sm">
-            <thead><tr className="text-left text-neutral-500"><th className="py-1">Merchant</th><th>Account</th><th>Category</th><th>Source</th><th></th></tr></thead>
+            <thead><tr className="text-left text-neutral-500 dark:text-neutral-400"><th className="py-1">Merchant</th><th>Account</th><th>Category</th><th>Source</th><th></th></tr></thead>
             <tbody>
               {rules.map((r) => (
                 <tr key={r.id} className="border-t border-neutral-100 dark:border-neutral-800">
@@ -185,7 +185,7 @@ export default function SettingsClient({ categories, rules }: { categories: Cate
             <input type="file" accept="application/json,.json" onChange={importOverrides} />
           </label>
         </div>
-        <p className="mt-2 text-xs text-neutral-500">The export contains custom categories, your manual merchant rules and single-transaction overrides (matched by source hash).</p>
+        <p className="mt-2 text-xs text-neutral-500 dark:text-neutral-400">The export contains custom categories, your manual merchant rules and single-transaction overrides (matched by source hash).</p>
       </section>
 
       <section className="rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
@@ -205,12 +205,12 @@ export default function SettingsClient({ categories, rules }: { categories: Cate
           </label>
           <button disabled={busy} className="rounded-md bg-neutral-900 px-3 py-1.5 text-sm text-white disabled:opacity-50 dark:bg-white dark:text-neutral-900">Update password</button>
         </form>
-        <p className="mt-2 text-xs text-neutral-500">At least 12 characters. The new password is stored (hashed) in the database and takes precedence over the ADMIN_PASSWORD_HASH environment variable. Your current session stays signed in.</p>
+        <p className="mt-2 text-xs text-neutral-500 dark:text-neutral-400">At least 12 characters. The new password is stored (hashed) in the database and takes precedence over the ADMIN_PASSWORD_HASH environment variable. Your current session stays signed in.</p>
       </section>
 
       <section className="rounded-lg border border-red-300 p-4 dark:border-red-900">
         <h2 className="mb-2 font-semibold text-red-700 dark:text-red-300">Reset all category edits</h2>
-        <p className="text-sm text-neutral-500">Restores every transaction to its original category, clears single overrides and manual/imported merchant rules, and clears edit history. Transactions themselves are not deleted.</p>
+        <p className="text-sm text-neutral-500 dark:text-neutral-400">Restores every transaction to its original category, clears single overrides and manual/imported merchant rules, and clears edit history. Transactions themselves are not deleted.</p>
         <form onSubmit={resetEdits} className="mt-3 flex gap-2">
           <input value={resetText} onChange={(e) => setResetText(e.target.value)} placeholder='Type RESET to confirm' className="rounded-md border border-neutral-300 px-2 py-1.5 text-sm dark:border-neutral-700 dark:bg-neutral-900" />
           <button disabled={busy || resetText !== "RESET"} className="rounded-md bg-red-600 px-3 py-1.5 text-sm text-white disabled:opacity-50">Reset edits</button>

@@ -87,7 +87,7 @@ export default async function TransactionsPage({
       <div className="space-y-4">
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-2xl font-semibold">Transactions</h1>
-          <span className="text-sm text-neutral-500">{total.toLocaleString()} matching</span>
+          <span className="text-sm text-neutral-500 dark:text-neutral-400">{total.toLocaleString()} matching</span>
           <span className="ml-auto flex gap-2">
             <UndoButton />
             <a href={exportHref} className="rounded-md border border-neutral-300 px-3 py-1.5 text-sm dark:border-neutral-700">Export CSV</a>
@@ -105,11 +105,11 @@ export default async function TransactionsPage({
           {merchant && <input type="hidden" name="merchant" value={merchant} />}
           {sortDirection === "asc" && <input type="hidden" name="sort" value="asc" />}
           <label className="flex flex-col gap-1">
-            <span className="text-xs text-neutral-500">Search</span>
+            <span className="text-xs text-neutral-500 dark:text-neutral-400">Search</span>
             <input name="q" defaultValue={search ?? ""} key={`q-${search ?? ""}`} placeholder="Description or merchant" className="rounded-md border border-neutral-300 px-2 py-1.5 dark:border-neutral-700 dark:bg-neutral-900" />
           </label>
           <label className="flex flex-col gap-1">
-            <span className="text-xs text-neutral-500">Category</span>
+            <span className="text-xs text-neutral-500 dark:text-neutral-400">Category</span>
             <select name="category" defaultValue={categoryId ?? ""} key={`category-${categoryId ?? ""}`} className="rounded-md border border-neutral-300 px-2 py-1.5 dark:border-neutral-700 dark:bg-neutral-900">
               <option value="">All categories</option>
               {categories.map((c) => (
@@ -118,7 +118,7 @@ export default async function TransactionsPage({
             </select>
           </label>
           <label className="flex flex-col gap-1">
-            <span className="text-xs text-neutral-500">Flow</span>
+            <span className="text-xs text-neutral-500 dark:text-neutral-400">Flow</span>
             <select name="flow" defaultValue={flowType ?? ""} key={`flow-${flowType ?? ""}`} className="rounded-md border border-neutral-300 px-2 py-1.5 dark:border-neutral-700 dark:bg-neutral-900">
               <option value="">All flows</option>
               {FLOW_TYPES.map((ft) => (
@@ -127,7 +127,7 @@ export default async function TransactionsPage({
             </select>
           </label>
           <label className="flex flex-col gap-1">
-            <span className="text-xs text-neutral-500">Type</span>
+            <span className="text-xs text-neutral-500 dark:text-neutral-400">Type</span>
             <select name="type" defaultValue={typeParam ?? ""} key={`type-${typeParam ?? ""}`} className="rounded-md border border-neutral-300 px-2 py-1.5 dark:border-neutral-700 dark:bg-neutral-900">
               <option value="">Debit + credit</option>
               <option value="debit">Debit</option>
@@ -141,7 +141,7 @@ export default async function TransactionsPage({
           {merchant && <span className="pb-2 text-xs">Merchant: <strong>{merchant}</strong></span>}
           <button className="rounded-md bg-neutral-900 px-3 py-1.5 text-white dark:bg-white dark:text-neutral-900">Filter</button>
           <span className="ml-auto flex items-center gap-1.5 pb-1">
-            <span className="text-xs text-neutral-500">Order:</span>
+            <span className="text-xs text-neutral-500 dark:text-neutral-400">Order:</span>
             <Link className={sortPill(sortDirection === "desc")} href={sortHref("desc")}>Newest first</Link>
             <Link className={sortPill(sortDirection === "asc")} href={sortHref("asc")}>Oldest first</Link>
           </span>
@@ -150,7 +150,7 @@ export default async function TransactionsPage({
         <div className="overflow-x-auto rounded-lg border border-neutral-200 dark:border-neutral-800">
           <table className="w-full text-sm">
             <thead>
-              <tr className="bg-neutral-50 text-left text-neutral-500 dark:bg-neutral-900">
+              <tr className="bg-neutral-50 text-left text-neutral-500 dark:text-neutral-400 dark:bg-neutral-900">
                 <th className="px-3 py-2">Date</th><th className="px-3 py-2">Description</th><th className="px-3 py-2">Account</th>
                 <th className="px-3 py-2 text-right">Amount</th>
                 <th className="px-3 py-2 text-right" title="Balance after this transaction (per account timeline)">Balance</th>
@@ -163,7 +163,7 @@ export default async function TransactionsPage({
                   <td className="whitespace-nowrap px-3 py-2">{r.date}</td>
                   <td className="px-3 py-2">
                     {r.description}
-                    <span className="block text-xs text-neutral-500">
+                    <span className="block text-xs text-neutral-500 dark:text-neutral-400">
                       {r.merchant}{r.hasSingleOverride ? " · single override" : ""}{" "}
                       <span className={`rounded-full border px-1.5 py-0.5 text-[10px] ${FLOW_TYPE_BADGE_CLASSES[r.flowType]}`}>
                         {FLOW_TYPE_SHORT_LABELS[r.flowType]}
@@ -171,7 +171,7 @@ export default async function TransactionsPage({
                     </span>
                   </td>
                   <td className="whitespace-nowrap px-3 py-2">{r.accountName}</td>
-                  <td className={`whitespace-nowrap px-3 py-2 text-right ${r.isDebit ? "text-red-600" : "text-green-600"}`}>
+                  <td className={`whitespace-nowrap px-3 py-2 text-right ${r.isDebit ? "text-red-600 dark:text-red-400" : "text-green-700 dark:text-green-400"}`}>
                     {formatSigned(r.amountCents, r.isDebit)}
                   </td>
                   <td
@@ -192,12 +192,12 @@ export default async function TransactionsPage({
                 </tr>
               ))}
               {rows.length === 0 && (
-                <tr><td colSpan={6} className="px-3 py-6 text-center text-neutral-500">No transactions match these filters.</td></tr>
+                <tr><td colSpan={6} className="px-3 py-6 text-center text-neutral-500 dark:text-neutral-400">No transactions match these filters.</td></tr>
               )}
             </tbody>
           </table>
         </div>
-        <p className="text-xs text-neutral-500">
+        <p className="text-xs text-neutral-500 dark:text-neutral-400">
           Transactions are listed in true statement order (same-day rows follow the statement, so
           balances chain {sortDirection === "asc" ? "top-to-bottom" : "bottom-to-top"}). Balance is
           the account balance after each transaction, on that account&apos;s full timeline. Statement

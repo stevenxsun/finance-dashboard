@@ -83,7 +83,7 @@ export default function UndoButton({ reviewSort }: { reviewSort?: QueueSort }) {
       <button onClick={undo} disabled={busy} className="rounded-md border border-neutral-300 px-3 py-1.5 text-sm dark:border-neutral-700">
         Undo last edit
       </button>
-      {message && <span className="text-xs text-neutral-500">{message}</span>}
+      {message && <span className="text-xs text-neutral-500 dark:text-neutral-400">{message}</span>}
     </span>
   );
 }

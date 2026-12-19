@@ -19,7 +19,7 @@ export default async function ImportPage() {
       <div className="space-y-6">
         <div>
           <h1 className="text-2xl font-semibold">Import bank statements</h1>
-          <p className="mt-1 text-sm text-neutral-500">
+          <p className="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
             Upload an ANZ CSV export or PDF statement. You will preview parsed rows, auto-suggested categories and
             duplicates before anything is saved.
           </p>
@@ -33,7 +33,7 @@ export default async function ImportPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="text-left text-neutral-500">
+                <tr className="text-left text-neutral-500 dark:text-neutral-400">
                   <th className="py-1">When</th><th>File</th><th>Account</th><th>Format</th><th>Inserted</th><th>Duplicates</th><th>Status</th><th></th>
                 </tr>
               </thead>
@@ -51,7 +51,7 @@ export default async function ImportPage() {
                   </tr>
                 ))}
                 {batches.length === 0 && (
-                  <tr><td colSpan={8} className="py-4 text-center text-neutral-500">No imports yet.</td></tr>
+                  <tr><td colSpan={8} className="py-4 text-center text-neutral-500 dark:text-neutral-400">No imports yet.</td></tr>
                 )}
               </tbody>
             </table>

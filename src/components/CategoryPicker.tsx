@@ -175,7 +175,7 @@ export default function CategoryPicker({
           {groups.map((group) => (
             <div key={group.flowType ?? "all"}>
               {group.flowType && (
-                <p className="px-2 pb-0.5 pt-2 text-[11px] font-semibold uppercase tracking-wide text-neutral-500">
+                <p className="px-2 pb-0.5 pt-2 text-[11px] font-semibold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
                   {FLOW_TYPE_LABELS[group.flowType]}
                 </p>
               )}
@@ -226,7 +226,7 @@ export default function CategoryPicker({
             </button>
           )}
           {optionCount === 0 && (
-            <p className="px-2 py-2 text-sm text-neutral-500">No categories match.</p>
+            <p className="px-2 py-2 text-sm text-neutral-500 dark:text-neutral-400">No categories match.</p>
           )}
         </div>
       )}

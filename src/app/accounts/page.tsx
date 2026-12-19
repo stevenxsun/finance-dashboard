@@ -93,9 +93,9 @@ export default async function AccountsPage({
                   {b.account.name}
                 </Link>
               </h2>
-              <p className="text-sm text-neutral-500">{b.count.toLocaleString()} transactions · {b.minDate ?? "-"} to {b.maxDate ?? "-"}</p>
+              <p className="text-sm text-neutral-500 dark:text-neutral-400">{b.count.toLocaleString()} transactions · {b.minDate ?? "-"} to {b.maxDate ?? "-"}</p>
               <p className="mt-2 text-xl font-semibold">{b.latestBalanceCents === null ? "-" : formatMoney(b.latestBalanceCents)}</p>
-              <p className="text-xs text-neutral-500">Latest balance {b.latestDate ?? ""}</p>
+              <p className="text-xs text-neutral-500 dark:text-neutral-400">Latest balance {b.latestDate ?? ""}</p>
               <p className="mt-2 text-xs">
                 <Link className="underline" href={ledgerHref(b.account.slug)}>
                   {b.account.slug === account ? "Ledger shown below" : "View ledger"}
@@ -109,7 +109,7 @@ export default async function AccountsPage({
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="text-left text-neutral-500">
+                <tr className="text-left text-neutral-500 dark:text-neutral-400">
                   <th className="py-1" rowSpan={2}>Year</th>
                   {accountOptions.map((a) => (
                     <th key={a.slug} colSpan={5} className="max-w-40 truncate px-2" title={a.name}>
@@ -118,7 +118,7 @@ export default async function AccountsPage({
                   ))}
                   <th rowSpan={2}>Combined net</th>
                 </tr>
-                <tr className="text-left text-neutral-500">
+                <tr className="text-left text-neutral-500 dark:text-neutral-400">
                   {accountOptions.map((a) => (
                     <Fragment key={a.slug}>
                       <th className="px-2 font-normal">Earned</th>
@@ -158,20 +158,20 @@ export default async function AccountsPage({
               </tbody>
             </table>
           </div>
-          <p className="mt-2 text-xs text-neutral-500">Net = earned − living − mortgage + non-operating net. Internal card repayments are excluded.</p>
+          <p className="mt-2 text-xs text-neutral-500 dark:text-neutral-400">Net = earned − living − mortgage + non-operating net. Internal card repayments are excluded.</p>
         </section>
         <section className="rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
           <h2 className="mb-2 font-semibold">Period balances &amp; ledger</h2>
           <div className="mb-3 flex flex-wrap items-center gap-1.5 text-xs">
-            <span className="mr-1 text-neutral-500">Ledger account:</span>
+            <span className="mr-1 text-neutral-500 dark:text-neutral-400">Ledger account:</span>
             {accountOptions.map((a) => (
               <Link key={a.slug} className={ledgerPill(account === a.slug)} href={ledgerHref(a.slug)}>
                 {a.name}
               </Link>
             ))}
-            <span className="ml-2 text-neutral-500">Period {period.label}</span>
+            <span className="ml-2 text-neutral-500 dark:text-neutral-400">Period {period.label}</span>
             <span className="ml-auto flex items-center gap-1.5">
-              <span className="text-neutral-500">Order:</span>
+              <span className="text-neutral-500 dark:text-neutral-400">Order:</span>
               <Link className={ledgerPill(sortDirection === "desc")} href={sortHref("desc")}>Newest first</Link>
               <Link className={ledgerPill(sortDirection === "asc")} href={sortHref("asc")}>Oldest first</Link>
             </span>
@@ -185,7 +185,7 @@ export default async function AccountsPage({
           </ul>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead><tr className="text-left text-neutral-500"><th className="py-1">Date</th><th>Description</th><th>Category</th><th className="text-right">Amount</th><th className="text-right" title="Balance after this transaction (per account timeline)">Balance</th></tr></thead>
+              <thead><tr className="text-left text-neutral-500 dark:text-neutral-400"><th className="py-1">Date</th><th>Description</th><th>Category</th><th className="text-right">Amount</th><th className="text-right" title="Balance after this transaction (per account timeline)">Balance</th></tr></thead>
               <tbody>
                 {ledger.rows.map((r) => (
                   <tr key={r.id} className="border-t border-neutral-100 dark:border-neutral-800">
@@ -204,7 +204,7 @@ export default async function AccountsPage({
               </tbody>
             </table>
           </div>
-          <p className="mt-2 text-xs text-neutral-500">Showing first {ledger.rows.length} of {ledger.total.toLocaleString()} in period. Use Transactions for full filtering and editing. Balance is after each transaction on the account&apos;s full timeline — statement balances where provided, otherwise computed to reconcile with them.</p>
+          <p className="mt-2 text-xs text-neutral-500 dark:text-neutral-400">Showing first {ledger.rows.length} of {ledger.total.toLocaleString()} in period. Use Transactions for full filtering and editing. Balance is after each transaction on the account&apos;s full timeline — statement balances where provided, otherwise computed to reconcile with them.</p>
         </section>
       </div>
     );

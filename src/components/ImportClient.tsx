@@ -105,11 +105,11 @@ export default function ImportClient({
     <div className="space-y-4">
       <form onSubmit={upload} className="flex flex-wrap items-end gap-2 rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
         <label className="flex flex-col gap-1 text-sm">
-          <span className="text-xs text-neutral-500">Statement file (CSV or PDF)</span>
+          <span className="text-xs text-neutral-500 dark:text-neutral-400">Statement file (CSV or PDF)</span>
           <input type="file" name="file" accept=".csv,.pdf,text/csv,application/pdf" required className="text-sm" />
         </label>
         <label className="flex flex-col gap-1 text-sm">
-          <span className="text-xs text-neutral-500">Account</span>
+          <span className="text-xs text-neutral-500 dark:text-neutral-400">Account</span>
           <select value={account} onChange={(e) => setAccount(e.target.value)} className="rounded-md border border-neutral-300 px-2 py-1.5 dark:border-neutral-700 dark:bg-neutral-900">
             <option value="auto">Auto-detect</option>
             {accounts.map((a) => (
@@ -121,7 +121,7 @@ export default function ImportClient({
           {busy ? "Parsing..." : "Preview import"}
         </button>
       </form>
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
       {result && <p className="rounded-lg border border-green-300 bg-green-50 p-3 text-sm text-green-900 dark:border-green-800 dark:bg-green-950 dark:text-green-100">{result}</p>}
 
       {preview && (
@@ -138,7 +138,7 @@ export default function ImportClient({
                 ))}
               </ul>
             )}
-            <p className="mt-2 text-neutral-500">
+            <p className="mt-2 text-neutral-500 dark:text-neutral-400">
               Review the suggested categories below (duplicates are shown for reference and will not be re-imported),
               then confirm. Existing transactions and your manual edits are never overwritten.
             </p>
@@ -149,7 +149,7 @@ export default function ImportClient({
           <div className="max-h-[32rem] overflow-auto rounded-lg border border-neutral-200 dark:border-neutral-800">
             <table className="w-full text-sm">
               <thead>
-                <tr className="bg-neutral-50 text-left text-neutral-500 dark:bg-neutral-900">
+                <tr className="bg-neutral-50 text-left text-neutral-500 dark:text-neutral-400 dark:bg-neutral-900">
                   <th className="px-3 py-2">Status</th><th className="px-3 py-2">Date</th><th className="px-3 py-2">Description</th>
                   <th className="px-3 py-2 text-right">Amount</th><th className="px-3 py-2">Category</th>
                 </tr>
@@ -159,7 +159,7 @@ export default function ImportClient({
                   <tr key={r.sourceHash + i} className={`border-t border-neutral-100 dark:border-neutral-800 ${r.status === "duplicate" ? "opacity-50" : ""}`}>
                     <td className="px-3 py-2">{r.status === "new" ? "New" : "Duplicate"}</td>
                     <td className="whitespace-nowrap px-3 py-2">{r.date}</td>
-                    <td className="px-3 py-2">{r.description}<span className="block text-xs text-neutral-500">{r.merchant}</span></td>
+                    <td className="px-3 py-2">{r.description}<span className="block text-xs text-neutral-500 dark:text-neutral-400">{r.merchant}</span></td>
                     <td className="whitespace-nowrap px-3 py-2 text-right">{formatSigned(r.amountCents, r.isDebit)}</td>
                     <td className="px-3 py-2">
                       <CategoryPicker
@@ -170,7 +170,7 @@ export default function ImportClient({
                         ariaLabel="Category"
                         inputClassName="w-full min-w-44 rounded-md border border-neutral-300 px-2 py-1 dark:border-neutral-700 dark:bg-neutral-900"
                       />
-                      <span className="text-xs text-neutral-500">
+                      <span className="text-xs text-neutral-500 dark:text-neutral-400">
                         via{" "}
                         {{
                           rule: "merchant rule",

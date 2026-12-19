@@ -108,7 +108,7 @@ export default async function ReviewPage({
           <>
             <div className="flex flex-wrap items-center gap-3">
               <h1 className="text-2xl font-semibold">Review uncategorised</h1>
-              <span className="text-sm text-neutral-500">
+              <span className="text-sm text-neutral-500 dark:text-neutral-400">
                 {totals.transactions.toLocaleString()} transaction(s) · {totals.merchants.toLocaleString()} merchant(s) ·{" "}
                 {formatMoney(totals.absCents)}
               </span>
@@ -141,14 +141,14 @@ export default async function ReviewPage({
         ) : (
           txPage && (
             <div className="space-y-3">
-              <p className="text-sm text-neutral-500">
+              <p className="text-sm text-neutral-500 dark:text-neutral-400">
                 {txPage.total.toLocaleString()} uncategorised transaction(s), newest first. Assign a category per row
                 (single-transaction scope); use the merchant queue to clear a merchant in one go.
               </p>
               <div className="overflow-x-auto rounded-lg border border-neutral-200 dark:border-neutral-800">
                 <table className="w-full text-sm">
                   <thead>
-                    <tr className="bg-neutral-50 text-left text-neutral-500 dark:bg-neutral-900">
+                    <tr className="bg-neutral-50 text-left text-neutral-500 dark:text-neutral-400 dark:bg-neutral-900">
                       <th className="px-3 py-2">Date</th>
                       <th className="px-3 py-2">Description</th>
                       <th className="px-3 py-2">Account</th>
@@ -162,14 +162,14 @@ export default async function ReviewPage({
                         <td className="whitespace-nowrap px-3 py-2">{r.date}</td>
                         <td className="px-3 py-2">
                           {r.description}
-                          <span className="block text-xs text-neutral-500">
+                          <span className="block text-xs text-neutral-500 dark:text-neutral-400">
                             {r.merchant}
                             {r.hasSingleOverride ? " · single override" : ""}
                           </span>
                         </td>
                         <td className="whitespace-nowrap px-3 py-2">{r.accountName}</td>
                         <td
-                          className={`whitespace-nowrap px-3 py-2 text-right ${r.isDebit ? "text-red-600" : "text-green-600"}`}
+                          className={`whitespace-nowrap px-3 py-2 text-right ${r.isDebit ? "text-red-600 dark:text-red-400" : "text-green-700 dark:text-green-400"}`}
                         >
                           {formatSigned(r.amountCents, r.isDebit)}
                         </td>
@@ -184,7 +184,7 @@ export default async function ReviewPage({
                     ))}
                     {txPage.rows.length === 0 && (
                       <tr>
-                        <td colSpan={5} className="px-3 py-6 text-center text-neutral-500">
+                        <td colSpan={5} className="px-3 py-6 text-center text-neutral-500 dark:text-neutral-400">
                           No uncategorised transactions on this page.
                         </td>
                       </tr>

@@ -112,7 +112,7 @@ export default async function TrendsPage({
           <section className="rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
             <h2 className="mb-2 font-semibold">Category totals</h2>
             <table className="w-full text-sm">
-              <thead><tr className="text-left text-neutral-500"><th className="py-1">Category</th><th>Flow</th><th>In</th><th>Out</th><th>Net</th><th>Count</th></tr></thead>
+              <thead><tr className="text-left text-neutral-500 dark:text-neutral-400"><th className="py-1">Category</th><th>Flow</th><th>In</th><th>Out</th><th>Net</th><th>Count</th></tr></thead>
               <tbody>
                 {totals.map((t) => (
                   <tr key={t.categoryId} className="border-t border-neutral-100 dark:border-neutral-800">
@@ -130,7 +130,7 @@ export default async function TrendsPage({
           <section className="rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
             <h2 className="mb-2 font-semibold">Merchant leaderboard (spend)</h2>
             <table className="w-full text-sm">
-              <thead><tr className="text-left text-neutral-500"><th className="py-1">Merchant</th><th>Spend</th><th>Count</th></tr></thead>
+              <thead><tr className="text-left text-neutral-500 dark:text-neutral-400"><th className="py-1">Merchant</th><th>Spend</th><th>Count</th></tr></thead>
               <tbody>
                 {merchants.map((m) => (
                   <tr key={m.merchant} className="border-t border-neutral-100 dark:border-neutral-800">

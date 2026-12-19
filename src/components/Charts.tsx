@@ -106,10 +106,11 @@ export function OverviewFlowChart({
               className={`rounded-full border px-2.5 py-1 text-xs ${
                 on
                   ? "border-neutral-900 bg-neutral-900 text-white dark:border-white dark:bg-white dark:text-neutral-900"
-                  : "border-neutral-300 text-neutral-500 dark:border-neutral-700"
+                  : "border-neutral-300 text-neutral-500 dark:text-neutral-400 dark:border-neutral-700"
               } ${forcedOff ? "cursor-not-allowed opacity-50" : ""}`}
             >
               <span
+                aria-hidden="true"
                 className="mr-1.5 inline-block h-2 w-2 rounded-full align-middle"
                 style={{ backgroundColor: SERIES_STYLE[key].stroke }}
               />
@@ -117,19 +118,19 @@ export function OverviewFlowChart({
             </button>
           );
         })}
-        {operating && <span className="text-xs text-neutral-500">Non-op excluded by Operating filter</span>}
+        {operating && <span className="text-xs text-neutral-500 dark:text-neutral-400">Non-op excluded by Operating filter</span>}
       </div>
       {chartData.length === 0 ? (
-        <p className="text-sm text-neutral-500">No data for this period.</p>
+        <p className="text-sm text-neutral-500 dark:text-neutral-400">No data for this period.</p>
       ) : active.length === 0 ? (
-        <p className="text-sm text-neutral-500">All series are off — toggle one on to see the chart.</p>
+        <p className="text-sm text-neutral-500 dark:text-neutral-400">All series are off — toggle one on to see the chart.</p>
       ) : (
-        <div className="h-80 w-full">
+        <div className="h-80 w-full" role="img" aria-label={`Line chart of ${active.map((k) => CHART_SERIES_LABELS[k]).join(", ")} over ${chartData.length} periods. Values are in the summary blocks above.`}>
           <ResponsiveContainer>
             <LineChart data={chartData}>
               <CartesianGrid strokeDasharray="3 3" />
-              <XAxis dataKey="label" tick={{ fontSize: 11 }} interval="preserveStartEnd" />
-              <YAxis tick={{ fontSize: 11 }} tickFormatter={moneyTick} />
+              <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'currentColor' }} tickLine={{ stroke: 'currentColor' }} axisLine={{ stroke: 'currentColor' }} interval="preserveStartEnd" />
+              <YAxis tick={{ fontSize: 11, fill: 'currentColor' }} tickLine={{ stroke: 'currentColor' }} axisLine={{ stroke: 'currentColor' }} tickFormatter={moneyTick} />
               <Tooltip formatter={moneyTooltip} />
               <Legend />
               {active.map((key) => (
@@ -165,15 +166,15 @@ export function TrendLine({
     "Non-op net": d.nonOperatingNetCents / 100,
     Surplus: d.netCents / 100,
   }));
-  if (chartData.length === 0) return <p className="text-sm text-neutral-500">No data for this selection.</p>;
+  if (chartData.length === 0) return <p className="text-sm text-neutral-500 dark:text-neutral-400">No data for this selection.</p>;
   const showDots = granularity === "year";
   return (
-    <div className="h-72 w-full">
+    <div className="h-72 w-full" role="img" aria-label={`Line chart of earned income, living expenses, mortgage repayments, non-operating net and operating surplus over ${chartData.length} periods. Values are in the table below.`}>
       <ResponsiveContainer>
         <LineChart data={chartData}>
           <CartesianGrid strokeDasharray="3 3" />
-          <XAxis dataKey="label" tick={{ fontSize: 11 }} interval="preserveStartEnd" />
-          <YAxis tick={{ fontSize: 11 }} tickFormatter={moneyTick} />
+          <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'currentColor' }} tickLine={{ stroke: 'currentColor' }} axisLine={{ stroke: 'currentColor' }} interval="preserveStartEnd" />
+          <YAxis tick={{ fontSize: 11, fill: 'currentColor' }} tickLine={{ stroke: 'currentColor' }} axisLine={{ stroke: 'currentColor' }} tickFormatter={moneyTick} />
           <Tooltip formatter={moneyTooltip} />
           <Legend />
           <Line type="monotone" dataKey="Living" stroke="#dc2626" dot={showDots ? { r: 3 } : false} />
@@ -192,9 +193,9 @@ export function CategoryPie({ data }: { data: CategoryTotal[] }) {
     .filter((d) => d.netCents > 0)
     .slice(0, 12)
     .map((d) => ({ name: d.categoryName, value: d.netCents / 100 }));
-  if (slices.length === 0) return <p className="text-sm text-neutral-500">No spend in this period.</p>;
+  if (slices.length === 0) return <p className="text-sm text-neutral-500 dark:text-neutral-400">No spend in this period.</p>;
   return (
-    <div className="h-80 w-full">
+    <div className="h-80 w-full" role="img" aria-label={`Pie chart of living spend by category: ${slices.map((d) => d.name).join(", ")}. Values are in the category list.`}>
       <ResponsiveContainer>
         <PieChart>
           <Pie data={slices} dataKey="value" nameKey="name" outerRadius={110} label={false}>

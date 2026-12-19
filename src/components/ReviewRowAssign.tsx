@@ -66,9 +66,9 @@ export default function ReviewRowAssign({ transactionId, categories, suggestionN
           Apply
         </button>
       </div>
-      {matched && <p className="text-xs text-neutral-500">{FLOW_TYPE_SHORT_LABELS[matched.flowType]}</p>}
-      {suggestionName && !matched && <p className="text-xs text-green-600">Suggested: {suggestionName}</p>}
-      {message && <p className="text-xs text-red-600">{message}</p>}
+      {matched && <p className="text-xs text-neutral-500 dark:text-neutral-400">{FLOW_TYPE_SHORT_LABELS[matched.flowType]}</p>}
+      {suggestionName && !matched && <p className="text-xs text-green-700 dark:text-green-400">Suggested: {suggestionName}</p>}
+      {message && <p className="text-xs text-red-600 dark:text-red-400">{message}</p>}
     </div>
   );
 }

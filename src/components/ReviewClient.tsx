@@ -301,7 +301,7 @@ export default function ReviewClient({ items, categories, totals: initialTotals,
   const header = (
     <div className="flex flex-wrap items-center gap-3">
       <h1 className="text-2xl font-semibold">Review uncategorised</h1>
-      <span className="text-sm text-neutral-500">{reviewSubheading(totals)}</span>
+      <span className="text-sm text-neutral-500 dark:text-neutral-400">{reviewSubheading(totals)}</span>
       <span className="ml-auto">
         <UndoButton reviewSort={sort} />
       </span>
@@ -315,7 +315,7 @@ export default function ReviewClient({ items, categories, totals: initialTotals,
         {children}
         <div className="rounded-lg border border-neutral-200 p-6 text-center dark:border-neutral-800">
           <p className="text-lg font-medium">All caught up</p>
-          <p className="mt-1 text-sm text-neutral-500">Nothing is uncategorised right now.</p>
+          <p className="mt-1 text-sm text-neutral-500 dark:text-neutral-400">Nothing is uncategorised right now.</p>
         </div>
       </div>
     );
@@ -334,7 +334,7 @@ export default function ReviewClient({ items, categories, totals: initialTotals,
             <strong>{formatMoney(totals.absCents)}</strong> remaining
           </p>
           {session && (
-            <p className="text-xs text-neutral-500">
+            <p className="text-xs text-neutral-500 dark:text-neutral-400">
               Session: cleared {cleared.toLocaleString()} of {session.startTransactions.toLocaleString()} transactions
               {session.skipped.length > 0 ? ` · ${session.skipped.length} skipped` : ""}
             </p>
@@ -360,7 +360,7 @@ export default function ReviewClient({ items, categories, totals: initialTotals,
           <div className="h-full bg-green-600 transition-all" style={{ width: `${Math.round(progress * 100)}%` }} />
         </div>
         {byAccount.length > 0 && (
-          <p className="mt-3 flex flex-wrap gap-1.5 text-xs text-neutral-500">
+          <p className="mt-3 flex flex-wrap gap-1.5 text-xs text-neutral-500 dark:text-neutral-400">
             {byAccount.map((a) => (
               <span key={a.slug} className="rounded-full border border-neutral-300 px-2 py-0.5 dark:border-neutral-700">
                 {a.name}: {a.count.toLocaleString()}
@@ -374,7 +374,7 @@ export default function ReviewClient({ items, categories, totals: initialTotals,
         {/* Merchant card (first on mobile) */}
         <section className="order-1 rounded-lg border border-neutral-200 p-4 dark:border-neutral-800 lg:order-2">
           {!current ? (
-            <p className="py-8 text-center text-sm text-neutral-500">
+            <p className="py-8 text-center text-sm text-neutral-500 dark:text-neutral-400">
               Nothing in this filter. Switch filters to keep reviewing.
             </p>
           ) : (
@@ -382,13 +382,13 @@ export default function ReviewClient({ items, categories, totals: initialTotals,
           <div className="flex flex-wrap items-start gap-2">
             <div className="min-w-0">
               <h2 className="truncate text-lg font-semibold">{current.displayName}</h2>
-              <p className="text-xs text-neutral-500">
+              <p className="text-xs text-neutral-500 dark:text-neutral-400">
                 {current.count.toLocaleString()} transaction(s) · {current.minDate} → {current.maxDate}
                 {current.variantCount > 1 ? ` · ${current.variantCount.toLocaleString()} variants` : ""}
                 {skippedSet.has(current.key) ? " · skipped this session" : ""}
               </p>
               {current.variantCount > 1 && (
-                <p className="truncate text-xs text-neutral-400" title={current.variantNames.join("\n")}>
+                <p className="truncate text-xs text-neutral-500 dark:text-neutral-400" title={current.variantNames.join("\n")}>
                   {current.variantNames.slice(0, 3).join(" · ")}
                   {current.variantNames.length > 3 ? ` · +${current.variantNames.length - 3} more` : ""}
                 </p>
@@ -414,15 +414,15 @@ export default function ReviewClient({ items, categories, totals: initialTotals,
 
           <div className="mt-3 grid grid-cols-3 gap-2 text-sm">
             <div className="rounded-md bg-neutral-50 p-2 dark:bg-neutral-900">
-              <p className="text-xs text-neutral-500">Debits</p>
-              <p className="font-medium text-red-600">{formatMoney(current.debitCents)}</p>
+              <p className="text-xs text-neutral-500 dark:text-neutral-400">Debits</p>
+              <p className="font-medium text-red-600 dark:text-red-400">{formatMoney(current.debitCents)}</p>
             </div>
             <div className="rounded-md bg-neutral-50 p-2 dark:bg-neutral-900">
-              <p className="text-xs text-neutral-500">Credits</p>
-              <p className="font-medium text-green-600">{formatMoney(current.creditCents)}</p>
+              <p className="text-xs text-neutral-500 dark:text-neutral-400">Credits</p>
+              <p className="font-medium text-green-700 dark:text-green-400">{formatMoney(current.creditCents)}</p>
             </div>
             <div className="rounded-md bg-neutral-50 p-2 dark:bg-neutral-900">
-              <p className="text-xs text-neutral-500">Accounts</p>
+              <p className="text-xs text-neutral-500 dark:text-neutral-400">Accounts</p>
               <p className="font-medium">{current.accounts.map((a) => a.name).join(", ")}</p>
             </div>
           </div>
@@ -456,7 +456,7 @@ export default function ReviewClient({ items, categories, totals: initialTotals,
           {/* Category picker */}
           <div className="mt-4 space-y-2">
             <label className="flex flex-col gap-1 text-sm">
-              <span className="text-xs text-neutral-500">Category</span>
+              <span className="text-xs text-neutral-500 dark:text-neutral-400">Category</span>
               <span className="flex items-center gap-2">
                 <CategoryPicker
                   value={categoryValue}
@@ -479,7 +479,7 @@ export default function ReviewClient({ items, categories, totals: initialTotals,
                 if (group.length === 0) return null;
                 return (
                   <p key={ft} className="flex flex-wrap items-center gap-1 text-xs">
-                    <span className="w-24 shrink-0 text-neutral-500">{FLOW_TYPE_LABELS[ft]}</span>
+                    <span className="w-24 shrink-0 text-neutral-500 dark:text-neutral-400">{FLOW_TYPE_LABELS[ft]}</span>
                     {group.map((c) => (
                       <button
                         key={c.id}
@@ -523,18 +523,18 @@ export default function ReviewClient({ items, categories, totals: initialTotals,
               )}
             </div>
             {current.overrideCount > 0 && (
-              <p className="text-xs text-amber-600">
+              <p className="text-xs text-amber-700 dark:text-amber-400">
                 {current.overrideCount} transaction(s) carry a single override and will be skipped by “Apply to all”.
               </p>
             )}
-            {message && <p className="text-sm text-green-600">{message}</p>}
+            {message && <p className="text-sm text-green-700 dark:text-green-400">{message}</p>}
           </div>
 
           {/* Transaction preview with single-row apply */}
           <div className="mt-4 overflow-x-auto rounded-md border border-neutral-200 dark:border-neutral-800">
             <table className="w-full text-sm">
               <thead>
-                <tr className="bg-neutral-50 text-left text-neutral-500 dark:bg-neutral-900">
+                <tr className="bg-neutral-50 text-left text-neutral-500 dark:text-neutral-400 dark:bg-neutral-900">
                   <th className="px-3 py-2">Date</th>
                   <th className="px-3 py-2">Description</th>
                   <th className="px-3 py-2">Account</th>
@@ -549,11 +549,11 @@ export default function ReviewClient({ items, categories, totals: initialTotals,
                     <td className="px-3 py-2">
                       {tx.description}
                       {tx.hasSingleOverride && (
-                        <span className="block text-xs text-amber-600">single override</span>
+                        <span className="block text-xs text-amber-700 dark:text-amber-400">single override</span>
                       )}
                     </td>
                     <td className="whitespace-nowrap px-3 py-2">{tx.accountName}</td>
-                    <td className={`whitespace-nowrap px-3 py-2 text-right ${tx.isDebit ? "text-red-600" : "text-green-600"}`}>
+                    <td className={`whitespace-nowrap px-3 py-2 text-right ${tx.isDebit ? "text-red-600 dark:text-red-400" : "text-green-700 dark:text-green-400"}`}>
                       {formatSigned(tx.amountCents, tx.isDebit)}
                     </td>
                     <td className="whitespace-nowrap px-3 py-2">
@@ -572,7 +572,7 @@ export default function ReviewClient({ items, categories, totals: initialTotals,
             </table>
           </div>
           {current.count > current.preview.length && (
-            <p className="mt-2 text-xs text-neutral-500">
+            <p className="mt-2 text-xs text-neutral-500 dark:text-neutral-400">
               Showing the {current.preview.length} most recent of {current.count.toLocaleString()} transactions.
             </p>
           )}
@@ -603,7 +603,7 @@ export default function ReviewClient({ items, categories, totals: initialTotals,
               </button>
             ))}
           </div>
-          <p className="mb-2 text-xs text-neutral-500">
+          <p className="mb-2 text-xs text-neutral-500 dark:text-neutral-400">
             {visible.length.toLocaleString()} merchant(s)
             {currentVisibleIndex >= 0 ? ` · viewing ${currentVisibleIndex + 1} of ${visible.length}` : ""}
           </p>
@@ -622,7 +622,7 @@ export default function ReviewClient({ items, categories, totals: initialTotals,
                   <span className="truncate font-medium">{item.displayName}</span>
                   <span className="shrink-0 text-xs">{formatMoney(item.absCents)}</span>
                 </span>
-                <span className={`flex items-center gap-1 text-xs ${item.key === current?.key ? "" : "text-neutral-500"}`}>
+                <span className={`flex items-center gap-1 text-xs ${item.key === current?.key ? "" : "text-neutral-500 dark:text-neutral-400"}`}>
                   {item.count.toLocaleString()} txn · {item.maxDate}
                   {item.variantCount > 1 && <span>· {item.variantCount} variants</span>}
                   {item.suggestion && <span className="rounded-full border border-green-500 px-1 text-[10px]">suggested</span>}
@@ -630,7 +630,7 @@ export default function ReviewClient({ items, categories, totals: initialTotals,
                 </span>
               </button>
             ))}
-            {visible.length === 0 && <p className="px-2 py-4 text-sm text-neutral-500">Nothing in this filter.</p>}
+            {visible.length === 0 && <p className="px-2 py-4 text-sm text-neutral-500 dark:text-neutral-400">Nothing in this filter.</p>}
           </div>
         </aside>
       </div>

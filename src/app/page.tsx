@@ -16,7 +16,7 @@ import {
 export const dynamic = "force-dynamic";
 
 function TopCategories({ rows, emptyText }: { rows: CategoryTotal[]; emptyText: string }) {
-  if (rows.length === 0) return <p className="text-sm text-neutral-500">{emptyText}</p>;
+  if (rows.length === 0) return <p className="text-sm text-neutral-500 dark:text-neutral-400">{emptyText}</p>;
   return (
     <ul className="space-y-1 text-sm">
       {rows.map((c) => (
@@ -70,14 +70,14 @@ export default async function OverviewPage({
       <div className="space-y-6">
         <div className="flex flex-wrap items-baseline gap-3">
           <h1 className="text-2xl font-semibold">Overview</h1>
-          <span className="text-sm text-neutral-500">{summary.transactionCount.toLocaleString()} transactions in period</span>
+          <span className="text-sm text-neutral-500 dark:text-neutral-400">{summary.transactionCount.toLocaleString()} transactions in period</span>
         </div>
 
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
           <section className={blockClass}>
             <h2 className="text-sm font-semibold text-green-700 dark:text-green-400">Earned income</h2>
             <p className="mt-1 text-2xl font-semibold">{formatMoney(summary.earned.netCents)}</p>
-            <p className="mb-3 text-xs text-neutral-500">
+            <p className="mb-3 text-xs text-neutral-500 dark:text-neutral-400">
               Salary and other earned credits, net of any earned-category debits
             </p>
             <TopCategories rows={topEarned} emptyText="No earned income in this period." />
@@ -86,16 +86,16 @@ export default async function OverviewPage({
           <section className={blockClass}>
             <h2 className="text-sm font-semibold text-red-700 dark:text-red-400">Living expenses</h2>
             <p className="mt-1 text-2xl font-semibold">{formatMoney(summary.living.netCents)}</p>
-            <p className="mb-3 text-xs text-neutral-500">
+            <p className="mb-3 text-xs text-neutral-500 dark:text-neutral-400">
               Normal family-life spend, net of refunds ({formatMoney(summary.living.creditsCents)} credited back)
             </p>
             <div className="mb-3 grid grid-cols-2 gap-2 text-sm">
               <div className="rounded-md bg-neutral-50 p-2 dark:bg-neutral-900">
-                <p className="text-xs text-neutral-500">Operating surplus</p>
+                <p className="text-xs text-neutral-500 dark:text-neutral-400">Operating surplus</p>
                 <p className="font-semibold">{formatMoney(summary.operatingSurplusCents)}</p>
               </div>
               <div className="rounded-md bg-neutral-50 p-2 dark:bg-neutral-900">
-                <p className="text-xs text-neutral-500">Savings rate</p>
+                <p className="text-xs text-neutral-500 dark:text-neutral-400">Savings rate</p>
                 <p className="font-semibold">{savingsRate}</p>
               </div>
             </div>
@@ -105,7 +105,7 @@ export default async function OverviewPage({
           <section className={`${blockClass} ${filters.operating ? "opacity-60" : ""}`}>
             <h2 className="text-sm font-semibold text-amber-700 dark:text-amber-400">Mortgage repayments</h2>
             <p className="mt-1 text-2xl font-semibold">{formatMoney(summary.mortgage.netCents)}</p>
-            <p className="mb-3 text-xs text-neutral-500">
+            <p className="mb-3 text-xs text-neutral-500 dark:text-neutral-400">
               Net repayments out: {formatMoney(summary.mortgage.debitsCents)} paid
               {summary.mortgage.creditsCents > 0
                 ? ` · ${formatMoney(summary.mortgage.creditsCents)} credited back`
@@ -113,7 +113,7 @@ export default async function OverviewPage({
               . Tracked separately — not counted in living expenses or the operating surplus.
             </p>
             {filters.operating ? (
-              <p className="text-sm text-neutral-500">
+              <p className="text-sm text-neutral-500 dark:text-neutral-400">
                 Excluded by the Operating filter. Turn it off to include mortgage repayments in the chart.
               </p>
             ) : (
@@ -124,18 +124,18 @@ export default async function OverviewPage({
           <section className={`${blockClass} ${filters.operating ? "opacity-60" : ""}`}>
             <h2 className="text-sm font-semibold text-purple-700 dark:text-purple-400">Non-operating flows</h2>
             <p className="mt-1 text-2xl font-semibold">{formatMoney(summary.nonOperating.netCents)}</p>
-            <p className="mb-3 text-xs text-neutral-500">
+            <p className="mb-3 text-xs text-neutral-500 dark:text-neutral-400">
               In {formatMoney(summary.nonOperating.creditsCents)} · Out {formatMoney(summary.nonOperating.debitsCents)} ·
               neither income nor expenses (investment &amp; family transfers, loan drawdowns)
             </p>
             {filters.operating ? (
-              <p className="text-sm text-neutral-500">
+              <p className="text-sm text-neutral-500 dark:text-neutral-400">
                 Excluded by the Operating filter. Turn it off to include these flows in the chart and totals.
               </p>
             ) : (
               <TopCategories rows={topNonOp} emptyText="No non-operating flows in this period." />
             )}
-            <p className="mt-3 text-xs text-neutral-500">
+            <p className="mt-3 text-xs text-neutral-500 dark:text-neutral-400">
               Internal card repayments excluded everywhere: {formatMoney(summary.internal.debitsCents)} out ·{" "}
               {formatMoney(summary.internal.creditsCents)} in. Reclassify anything in the wrong block via Transactions
               (category edit) or Settings (category flow type).
@@ -145,7 +145,7 @@ export default async function OverviewPage({
 
         <section className={blockClass}>
           <h2 className="font-semibold">Earned, living &amp; mortgage over time</h2>
-          <p className="mb-2 text-xs text-neutral-500">
+          <p className="mb-2 text-xs text-neutral-500 dark:text-neutral-400">
             {GRANULARITY_LABELS[granularity]} · {periodLabel}
           </p>
           <OverviewFlowChart data={flowSeries} series={series} operating={filters.operating} granularity={granularity} />
@@ -166,13 +166,13 @@ export default async function OverviewPage({
                 <li key={b.account.id} className="flex items-center justify-between">
                   <span>
                     {b.account.name}
-                    <span className="block text-xs text-neutral-500">
+                    <span className="block text-xs text-neutral-500 dark:text-neutral-400">
                       {b.count.toLocaleString()} transactions · {b.minDate ?? "-"} to {b.maxDate ?? "-"}
                     </span>
                   </span>
                   <span className="font-semibold">
                     {b.latestBalanceCents === null ? "-" : formatMoney(b.latestBalanceCents)}
-                    <span className="block text-xs font-normal text-neutral-500">{b.latestDate ?? ""}</span>
+                    <span className="block text-xs font-normal text-neutral-500 dark:text-neutral-400">{b.latestDate ?? ""}</span>
                   </span>
                 </li>
               ))}

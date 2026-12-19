@@ -31,7 +31,7 @@ export default function RollbackButton({ batchId }: { batchId: string }) {
       <button onClick={rollback} disabled={busy} className="rounded-md border border-neutral-300 px-2 py-1 text-xs dark:border-neutral-700">
         Roll back
       </button>
-      {message && <span className="text-xs text-neutral-500">{message}</span>}
+      {message && <span className="text-xs text-neutral-500 dark:text-neutral-400">{message}</span>}
     </span>
   );
 }
