@@ -155,9 +155,12 @@ export default async function ReviewPage({
                       </span>
                     </div>
                     <p className="mt-1 [overflow-wrap:anywhere]">{r.description}</p>
-                    <p className="text-xs text-neutral-500 dark:text-neutral-400">
-                      {r.merchant}{r.hasSingleOverride ? " · single override" : ""}
-                    </p>
+                    {(r.merchant.trim().toLowerCase() !== r.description.trim().toLowerCase() || r.hasSingleOverride) && (
+                      <p className="text-xs text-neutral-500 dark:text-neutral-400">
+                        {r.merchant.trim().toLowerCase() !== r.description.trim().toLowerCase() ? r.merchant : ""}
+                        {r.hasSingleOverride ? " · single override" : ""}
+                      </p>
+                    )}
                     <p className="mt-1.5">
                       <span className="rounded-md bg-neutral-100 px-2 py-1 text-sm font-medium dark:bg-neutral-900">{r.accountName}</span>
                     </p>
