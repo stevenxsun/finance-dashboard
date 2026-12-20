@@ -30,8 +30,8 @@ export default async function ImportPage() {
         />
         <section className="rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
           <h2 className="mb-2 font-semibold">Import history</h2>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+          <div className="overflow-x-auto overscroll-x-contain">
+            <table className="w-full min-w-[640px] text-sm">
               <thead>
                 <tr className="text-left text-neutral-500 dark:text-neutral-400">
                   <th className="px-2 py-1">When</th><th className="px-2">File</th><th className="px-2">Account</th><th className="px-2">Format</th><th className="px-2 text-right">Inserted</th><th className="px-2 text-right">Duplicates</th><th className="px-2">Status</th><th className="px-2"></th>

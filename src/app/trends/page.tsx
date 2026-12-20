@@ -110,10 +110,10 @@ export default async function TrendsPage({
           <TrendLine data={series} granularity={granularity} />
         </section>
         <div className="grid gap-6 lg:grid-cols-2">
-          <section className="rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
+          <section className="min-w-0 rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
             <h2 className="mb-2 font-semibold">Category totals</h2>
-            <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <div className="overflow-x-auto overscroll-x-contain">
+            <table className="w-full min-w-[560px] text-sm">
               <thead><tr className="text-left text-neutral-500 dark:text-neutral-400"><th className="px-2 py-1">Category</th><th className="px-2">Flow</th><th className="px-2 text-right">In</th><th className="px-2 text-right">Out</th><th className="px-2 text-right">Net</th><th className="px-2 text-right">Count</th></tr></thead>
               <tbody>
                 {totals.map((t) => (
@@ -130,10 +130,10 @@ export default async function TrendsPage({
             </table>
             </div>
           </section>
-          <section className="rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
+          <section className="min-w-0 rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
             <h2 className="mb-2 font-semibold">Merchant leaderboard (spend)</h2>
-            <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <div className="overflow-x-auto overscroll-x-contain">
+            <table className="w-full min-w-[420px] text-sm">
               <thead><tr className="text-left text-neutral-500 dark:text-neutral-400"><th className="px-2 py-1">Merchant</th><th className="px-2 text-right">Spend</th><th className="px-2 text-right">Count</th></tr></thead>
               <tbody>
                 {merchants.map((m) => (

@@ -151,8 +151,8 @@ export default function SettingsClient({ categories, rules }: { categories: Cate
 
       <section className="rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
         <h2 className="mb-2 font-semibold">Merchant rules ({rules.length})</h2>
-        <div className="max-h-96 overflow-auto">
-          <table className="w-full text-sm">
+        <div className="max-h-96 overflow-auto overscroll-x-contain">
+          <table className="w-full min-w-[640px] text-sm">
             <thead><tr className="text-left text-neutral-500 dark:text-neutral-400"><th className="px-2 py-1">Merchant</th><th className="px-2">Account</th><th className="px-2">Category</th><th className="px-2">Source</th><th className="px-2"></th></tr></thead>
             <tbody>
               {rules.map((r) => (

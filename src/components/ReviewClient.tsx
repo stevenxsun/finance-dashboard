@@ -373,7 +373,7 @@ export default function ReviewClient({ items, categories, totals: initialTotals,
 
       <div className="grid gap-4 lg:grid-cols-[20rem_1fr]">
         {/* Merchant card (first on mobile) */}
-        <section className="order-1 rounded-lg border border-neutral-200 p-4 dark:border-neutral-800 lg:order-2">
+        <section className="order-1 min-w-0 rounded-lg border border-neutral-200 p-4 dark:border-neutral-800 lg:order-2">
           {!current ? (
             <p className="py-8 text-center text-sm text-neutral-500 dark:text-neutral-400">
               Nothing in this filter. Switch filters to keep reviewing.
@@ -534,7 +534,7 @@ export default function ReviewClient({ items, categories, totals: initialTotals,
 
           {/* Transaction preview with single-row apply */}
           <div className="mt-4 overflow-x-auto overscroll-x-contain rounded-md border border-neutral-200 dark:border-neutral-800">
-            <table className="w-full text-sm">
+            <table className="w-full min-w-[560px] text-sm">
               <thead>
                 <tr className="bg-neutral-50 text-left text-neutral-500 dark:text-neutral-400 dark:bg-neutral-900">
                   <th className="px-3 py-2">Date</th>
@@ -583,7 +583,7 @@ export default function ReviewClient({ items, categories, totals: initialTotals,
         </section>
 
         {/* Jump list */}
-        <aside className="order-2 rounded-lg border border-neutral-200 p-3 dark:border-neutral-800 lg:order-1">
+        <aside className="order-2 min-w-0 rounded-lg border border-neutral-200 p-3 dark:border-neutral-800 lg:order-1">
           <div className="mb-2 flex gap-1 text-xs">
             {(
               [

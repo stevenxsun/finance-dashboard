@@ -104,13 +104,13 @@ export default function ImportClient({
   return (
     <div className="space-y-4">
       <form onSubmit={upload} className="flex flex-wrap items-end gap-2 rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
-        <label className="flex flex-col gap-1 text-sm">
+        <label className="flex min-w-0 flex-col gap-1 text-sm">
           <span className="text-xs text-neutral-500 dark:text-neutral-400">Statement file (CSV or PDF)</span>
-          <input type="file" name="file" accept=".csv,.pdf,text/csv,application/pdf" required className="text-sm" />
+          <input type="file" name="file" accept=".csv,.pdf,text/csv,application/pdf" required className="max-w-full text-sm" />
         </label>
-        <label className="flex flex-col gap-1 text-sm">
+        <label className="flex min-w-0 flex-col gap-1 text-sm">
           <span className="text-xs text-neutral-500 dark:text-neutral-400">Account</span>
-          <select value={account} onChange={(e) => setAccount(e.target.value)} className="rounded-md border border-neutral-300 px-2 py-1.5 dark:border-neutral-700 dark:bg-neutral-900">
+          <select value={account} onChange={(e) => setAccount(e.target.value)} className="w-full max-w-full rounded-md border border-neutral-300 px-2 py-1.5 dark:border-neutral-700 dark:bg-neutral-900">
             <option value="auto">Auto-detect</option>
             {accounts.map((a) => (
               <option key={a.slug} value={a.slug}>{a.name}</option>
