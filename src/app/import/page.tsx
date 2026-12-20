@@ -30,7 +30,38 @@ export default async function ImportPage() {
         />
         <section className="rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
           <h2 className="mb-2 font-semibold">Import history</h2>
-          <div className="overflow-x-auto overscroll-x-contain">
+          {/* Mobile: stacked cards, no sideways scrolling */}
+          <ul className="space-y-2 sm:hidden">
+            {batches.map((b) => (
+              <li key={b.id} className="rounded-lg border border-neutral-200 p-3 text-sm dark:border-neutral-800">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="text-xs whitespace-nowrap text-neutral-500 dark:text-neutral-400">{new Date(b.createdAt).toLocaleString("en-AU")}</span>
+                  <span className="rounded-full border border-neutral-300 px-2 py-0.5 text-xs whitespace-nowrap dark:border-neutral-700">{b.status}</span>
+                </div>
+                <p className="mt-1 font-medium [overflow-wrap:anywhere]">{b.filename}</p>
+                <p className="text-xs text-neutral-500 dark:text-neutral-400">{b.accountName} · {b.format}</p>
+                <div className="mt-2 grid grid-cols-2 gap-2 text-center">
+                  <span className="rounded-md bg-neutral-100 px-2 py-1.5 dark:bg-neutral-900">
+                    <span className="block text-xs text-neutral-500 dark:text-neutral-400">Inserted</span>
+                    <span className="font-medium whitespace-nowrap">{b.rowsInserted}</span>
+                  </span>
+                  <span className="rounded-md bg-neutral-100 px-2 py-1.5 dark:bg-neutral-900">
+                    <span className="block text-xs text-neutral-500 dark:text-neutral-400">Duplicates</span>
+                    <span className="font-medium whitespace-nowrap">{b.rowsSkippedDuplicate}</span>
+                  </span>
+                </div>
+                {b.status === "committed" && (
+                  <div className="mt-2">
+                    <RollbackButton batchId={b.id} />
+                  </div>
+                )}
+              </li>
+            ))}
+            {batches.length === 0 && (
+              <li className="rounded-lg border border-neutral-200 px-3 py-6 text-center text-sm text-neutral-500 dark:border-neutral-800 dark:text-neutral-400">No imports yet.</li>
+            )}
+          </ul>
+          <div className="hidden overflow-x-auto overscroll-x-contain sm:block">
             <table className="w-full min-w-[760px] text-sm">
               <thead>
                 <tr className="text-left text-neutral-500 dark:text-neutral-400">

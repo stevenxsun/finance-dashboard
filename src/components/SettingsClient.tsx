@@ -151,7 +151,32 @@ export default function SettingsClient({ categories, rules }: { categories: Cate
 
       <section className="rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
         <h2 className="mb-2 font-semibold">Merchant rules ({rules.length})</h2>
-        <div className="max-h-96 overflow-auto overscroll-x-contain">
+        {/* Mobile: stacked cards, no sideways scrolling */}
+        <ul className="max-h-96 space-y-2 overflow-y-auto overscroll-contain sm:hidden">
+          {rules.map((r) => (
+            <li key={r.id} className="rounded-lg border border-neutral-200 p-3 text-sm dark:border-neutral-800">
+              <p className="font-medium [overflow-wrap:anywhere]">
+                {r.merchantKey}
+                {r.isPattern && (
+                  <span
+                    className="ml-2 rounded-full border border-purple-400 px-1.5 py-0.5 text-[10px] font-medium whitespace-nowrap text-purple-600 dark:border-purple-600 dark:text-purple-300"
+                    title="Pattern rule: matches every reference-number variant of this merchant"
+                  >
+                    Pattern
+                  </span>
+                )}
+              </p>
+              <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">
+                {r.accountName} · {r.categoryName} · {r.source}
+              </p>
+              <button onClick={() => deleteRule(r.id)} disabled={busy} className="mt-2 rounded-md border border-neutral-300 px-3 py-1.5 text-xs dark:border-neutral-700">Delete rule</button>
+            </li>
+          ))}
+          {rules.length === 0 && (
+            <li className="rounded-lg border border-neutral-200 px-3 py-6 text-center text-sm text-neutral-500 dark:border-neutral-800 dark:text-neutral-400">No merchant rules yet.</li>
+          )}
+        </ul>
+        <div className="hidden max-h-96 overflow-auto overscroll-x-contain sm:block">
           <table className="w-full min-w-[640px] text-sm">
             <thead><tr className="text-left text-neutral-500 dark:text-neutral-400"><th className="px-2 py-1">Merchant</th><th className="px-2">Account</th><th className="px-2">Category</th><th className="px-2">Source</th><th className="px-2"></th></tr></thead>
             <tbody>

@@ -20,6 +20,15 @@ interface PreviewRow {
   suggestedSource: string;
 }
 
+const SUGGESTED_SOURCE_LABELS: Record<string, string> = {
+  rule: "merchant rule",
+  "rule-pattern": "pattern rule",
+  "rule-contains": "merchant rule (description match)",
+  csv: "file category",
+  keyword: "keyword",
+  uncategorised: "no match",
+};
+
 interface Preview {
   format: string;
   detectedAccount: string;
@@ -146,7 +155,40 @@ export default function ImportClient({
               {busy ? "Importing..." : `Confirm import (${preview.summary.newRows} new)`}
             </button>
           </div>
-          <div className="max-h-[32rem] overflow-auto rounded-lg border border-neutral-200 dark:border-neutral-800">
+          {/* Mobile: stacked cards, no sideways scrolling */}
+          <ul className="max-h-[32rem] space-y-2 overflow-y-auto overscroll-contain sm:hidden">
+            {rows.map((r, i) => (
+              <li key={r.sourceHash + i} className={`rounded-lg border border-neutral-200 p-3 text-sm dark:border-neutral-800 ${r.status === "duplicate" ? "opacity-50" : ""}`}>
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="text-xs whitespace-nowrap text-neutral-500 dark:text-neutral-400">
+                    {r.date} · {r.status === "new" ? "New" : "Duplicate"}
+                  </span>
+                  <span className={`font-semibold whitespace-nowrap ${r.isDebit ? "text-red-600 dark:text-red-400" : "text-green-700 dark:text-green-400"}`}>
+                    {formatSigned(r.amountCents, r.isDebit)}
+                  </span>
+                </div>
+                <p className="mt-1 [overflow-wrap:anywhere]">{r.description}</p>
+                {r.merchant !== r.description && (
+                  <p className="text-xs text-neutral-500 dark:text-neutral-400 [overflow-wrap:anywhere]">{r.merchant}</p>
+                )}
+                <div className="mt-2">
+                  <CategoryPicker
+                    value={r.categoryName}
+                    disabled={r.status === "duplicate"}
+                    onChange={(name) => setRows((prev) => prev.map((row, j) => (j === i ? { ...row, categoryName: name } : row)))}
+                    categories={categories.map((c) => ({ name: c }))}
+                    ariaLabel="Category"
+                    inputClassName="w-full rounded-md border border-neutral-300 px-2 py-1 dark:border-neutral-700 dark:bg-neutral-900"
+                    direction={r.isDebit ? "debit" : "credit"}
+                  />
+                  <span className="text-xs text-neutral-500 dark:text-neutral-400">
+                    via {SUGGESTED_SOURCE_LABELS[r.suggestedSource] ?? r.suggestedSource}
+                  </span>
+                </div>
+              </li>
+            ))}
+          </ul>
+          <div className="hidden max-h-[32rem] overflow-auto rounded-lg border border-neutral-200 sm:block dark:border-neutral-800">
             <table className="w-full text-sm">
               <thead>
                 <tr className="bg-neutral-50 text-left text-neutral-500 dark:text-neutral-400 dark:bg-neutral-900">
@@ -172,15 +214,7 @@ export default function ImportClient({
                         direction={r.isDebit ? "debit" : "credit"}
                       />
                       <span className="text-xs text-neutral-500 dark:text-neutral-400">
-                        via{" "}
-                        {{
-                          rule: "merchant rule",
-                          "rule-pattern": "pattern rule",
-                          "rule-contains": "merchant rule (description match)",
-                          csv: "file category",
-                          keyword: "keyword",
-                          uncategorised: "no match",
-                        }[r.suggestedSource] ?? r.suggestedSource}
+                        via {SUGGESTED_SOURCE_LABELS[r.suggestedSource] ?? r.suggestedSource}
                       </span>
                     </td>
                   </tr>

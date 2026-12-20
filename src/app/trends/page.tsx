@@ -112,7 +112,41 @@ export default async function TrendsPage({
         <div className="grid gap-6 lg:grid-cols-2">
           <section className="min-w-0 rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
             <h2 className="mb-2 font-semibold">Category totals</h2>
-            <div className="overflow-x-auto overscroll-x-contain">
+            {/* Mobile: stacked cards, no sideways scrolling */}
+            <ul className="space-y-2 sm:hidden">
+              {totals.map((t) => (
+                <li key={t.categoryId} className="rounded-lg border border-neutral-200 p-3 text-sm dark:border-neutral-800">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <span className="min-w-0">
+                      <Link className="font-medium underline" href={txQs({ category: t.categoryId })}>{t.categoryName}</Link>{" "}
+                      <span className={`rounded-full border px-1.5 py-0.5 text-[10px] ${FLOW_TYPE_BADGE_CLASSES[t.flowType]}`}>{FLOW_TYPE_SHORT_LABELS[t.flowType]}</span>
+                    </span>
+                    <span className="text-right">
+                      <span className="block text-xs text-neutral-500 dark:text-neutral-400">Net</span>
+                      <span className="font-semibold whitespace-nowrap">{formatMoney(t.netCents)}</span>
+                    </span>
+                  </div>
+                  <div className="mt-2 grid grid-cols-3 gap-2 text-center">
+                    <span className="rounded-md bg-neutral-100 px-2 py-1.5 dark:bg-neutral-900">
+                      <span className="block text-xs text-neutral-500 dark:text-neutral-400">In</span>
+                      <span className="font-medium whitespace-nowrap">{formatMoney(t.creditsCents)}</span>
+                    </span>
+                    <span className="rounded-md bg-neutral-100 px-2 py-1.5 dark:bg-neutral-900">
+                      <span className="block text-xs text-neutral-500 dark:text-neutral-400">Out</span>
+                      <span className="font-medium whitespace-nowrap">{formatMoney(t.debitsCents)}</span>
+                    </span>
+                    <span className="rounded-md bg-neutral-100 px-2 py-1.5 dark:bg-neutral-900">
+                      <span className="block text-xs text-neutral-500 dark:text-neutral-400">Count</span>
+                      <span className="font-medium whitespace-nowrap">{t.count}</span>
+                    </span>
+                  </div>
+                </li>
+              ))}
+              {totals.length === 0 && (
+                <li className="rounded-lg border border-neutral-200 px-3 py-6 text-center text-sm text-neutral-500 dark:border-neutral-800 dark:text-neutral-400">No category totals for this period.</li>
+              )}
+            </ul>
+            <div className="hidden overflow-x-auto overscroll-x-contain sm:block">
             <table className="w-full min-w-[560px] text-sm">
               <thead><tr className="text-left text-neutral-500 dark:text-neutral-400"><th className="px-2 py-1">Category</th><th className="px-2">Flow</th><th className="px-2 text-right">In</th><th className="px-2 text-right">Out</th><th className="px-2 text-right">Net</th><th className="px-2 text-right">Count</th></tr></thead>
               <tbody>
@@ -132,7 +166,27 @@ export default async function TrendsPage({
           </section>
           <section className="min-w-0 rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
             <h2 className="mb-2 font-semibold">Merchant leaderboard (spend)</h2>
-            <div className="overflow-x-auto overscroll-x-contain">
+            {/* Mobile: stacked cards, no sideways scrolling */}
+            <ul className="space-y-2 sm:hidden">
+              {merchants.map((m) => (
+                <li key={m.merchant} className="rounded-lg border border-neutral-200 p-3 text-sm dark:border-neutral-800">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <span className="min-w-0 [overflow-wrap:anywhere]">
+                      <Link className="font-medium underline" href={txQs({ merchant: m.merchant })}>{m.merchant}</Link>
+                    </span>
+                    <span className="text-right">
+                      <span className="block text-xs text-neutral-500 dark:text-neutral-400">Spend</span>
+                      <span className="font-semibold whitespace-nowrap">{formatMoney(m.spendCents)}</span>
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">{m.count} transaction{m.count === 1 ? "" : "s"}</p>
+                </li>
+              ))}
+              {merchants.length === 0 && (
+                <li className="rounded-lg border border-neutral-200 px-3 py-6 text-center text-sm text-neutral-500 dark:border-neutral-800 dark:text-neutral-400">No merchant spend for this period.</li>
+              )}
+            </ul>
+            <div className="hidden overflow-x-auto overscroll-x-contain sm:block">
             <table className="w-full min-w-[420px] text-sm">
               <thead><tr className="text-left text-neutral-500 dark:text-neutral-400"><th className="px-2 py-1">Merchant</th><th className="px-2 text-right">Spend</th><th className="px-2 text-right">Count</th></tr></thead>
               <tbody>

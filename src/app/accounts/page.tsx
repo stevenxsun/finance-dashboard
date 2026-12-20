@@ -106,7 +106,60 @@ export default async function AccountsPage({
         </div>
         <section className="rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
           <h2 className="mb-2 font-semibold">Year-over-year (earned / living / mortgage / non-op net / net)</h2>
-          <div className="overflow-x-auto">
+          {/* Mobile: one card per year, accounts with activity listed inside */}
+          <ul className="space-y-2 sm:hidden">
+            {years.map((year) => {
+              const combined = accountOptions.reduce(
+                (sum, a) => sum + (cell(year, a.slug)?.netCents ?? 0),
+                0,
+              );
+              const activeAccounts = accountOptions.filter((a) => {
+                const c = cell(year, a.slug);
+                return c && (c.earnedCents !== 0 || c.livingCents !== 0 || c.mortgageCents !== 0 || c.nonOperatingNetCents !== 0 || c.netCents !== 0);
+              });
+              return (
+                <li key={year} className="rounded-lg border border-neutral-200 p-3 text-sm dark:border-neutral-800">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <span className="text-base font-semibold">{year}</span>
+                    <span className="text-right">
+                      <span className="block text-xs text-neutral-500 dark:text-neutral-400">Combined net</span>
+                      <span className="font-semibold whitespace-nowrap">{formatMoney(combined)}</span>
+                    </span>
+                  </div>
+                  {activeAccounts.length === 0 && (
+                    <p className="mt-2 text-xs text-neutral-500 dark:text-neutral-400">No activity recorded.</p>
+                  )}
+                  {activeAccounts.map((a) => {
+                    const c = cell(year, a.slug);
+                    const rows: Array<[string, number, boolean]> = [
+                      ["Earned", c?.earnedCents ?? 0, false],
+                      ["Living", c?.livingCents ?? 0, false],
+                      ["Mortgage", c?.mortgageCents ?? 0, false],
+                      ["Non-op net", c?.nonOperatingNetCents ?? 0, false],
+                      ["Net", c?.netCents ?? 0, true],
+                    ];
+                    return (
+                      <div key={a.slug} className="mt-3 rounded-md bg-neutral-100 px-2.5 py-2 dark:bg-neutral-900">
+                        <p className="font-medium">{a.name}</p>
+                        <dl className="mt-1 space-y-0.5">
+                          {rows.map(([label, cents, strong]) => (
+                            <div key={label} className={`flex items-baseline justify-between gap-3 ${strong ? "border-t border-neutral-200 pt-1 dark:border-neutral-700" : ""}`}>
+                              <dt className="text-xs text-neutral-500 dark:text-neutral-400">{label}</dt>
+                              <dd className={`whitespace-nowrap ${strong ? "font-semibold" : ""}`}>{formatMoney(cents)}</dd>
+                            </div>
+                          ))}
+                        </dl>
+                      </div>
+                    );
+                  })}
+                </li>
+              );
+            })}
+            {years.length === 0 && (
+              <li className="rounded-lg border border-neutral-200 px-3 py-6 text-center text-sm text-neutral-500 dark:border-neutral-800 dark:text-neutral-400">No yearly data yet.</li>
+            )}
+          </ul>
+          <div className="hidden overflow-x-auto sm:block">
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-left text-neutral-500 dark:text-neutral-400">
