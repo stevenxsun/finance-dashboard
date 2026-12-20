@@ -191,12 +191,13 @@ export default async function AccountsPage({
                   <span className="font-semibold whitespace-nowrap">{r.isDebit ? "-" : "+"}{formatMoney(r.amountCents)}</span>
                 </div>
                 <p className="mt-1 [overflow-wrap:anywhere]">{r.description}</p>
-                <p className="text-xs text-neutral-500 dark:text-neutral-400">
-                  {r.categoryName} · Balance{" "}
-                  <span className={r.balanceSource === "computed" ? "italic" : ""}>
+                <p className="text-xs text-neutral-500 dark:text-neutral-400">{r.categoryName}</p>
+                <div className="mt-2 flex items-center justify-between gap-3 rounded-md bg-neutral-100 px-2.5 py-1.5 dark:bg-neutral-900">
+                  <span className="text-xs text-neutral-500 dark:text-neutral-400">Balance after</span>
+                  <span className={`text-sm font-semibold whitespace-nowrap ${r.balanceSource === "computed" ? "italic" : ""}`}>
                     {r.balanceAfterCents === null ? "-" : formatMoney(r.balanceAfterCents)}
                   </span>
-                </p>
+                </div>
               </li>
             ))}
           </ul>

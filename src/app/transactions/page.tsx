@@ -165,12 +165,15 @@ export default async function TransactionsPage({
                   {FLOW_TYPE_SHORT_LABELS[r.flowType]}
                 </span>
               </p>
-              <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">
-                {r.accountName} · Balance{" "}
-                <span className={r.balanceSource === "computed" ? "italic" : ""}>
-                  {r.balanceAfterCents === null ? "-" : formatMoney(r.balanceAfterCents)}
+              <div className="mt-2 flex items-center justify-between gap-3 rounded-md bg-neutral-100 px-2.5 py-1.5 dark:bg-neutral-900">
+                <span className="min-w-0 truncate text-sm font-medium">{r.accountName}</span>
+                <span className="text-sm whitespace-nowrap">
+                  <span className="text-xs text-neutral-500 dark:text-neutral-400">Balance </span>
+                  <span className={`font-semibold ${r.balanceSource === "computed" ? "italic" : ""}`}>
+                    {r.balanceAfterCents === null ? "-" : formatMoney(r.balanceAfterCents)}
+                  </span>
                 </span>
-              </p>
+              </div>
               <div className="mt-2">
                 <CategoryEditor
                   transactionId={r.id}

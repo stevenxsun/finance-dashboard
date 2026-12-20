@@ -156,7 +156,10 @@ export default async function ReviewPage({
                     </div>
                     <p className="mt-1 [overflow-wrap:anywhere]">{r.description}</p>
                     <p className="text-xs text-neutral-500 dark:text-neutral-400">
-                      {r.merchant}{r.hasSingleOverride ? " · single override" : ""} · {r.accountName}
+                      {r.merchant}{r.hasSingleOverride ? " · single override" : ""}
+                    </p>
+                    <p className="mt-1.5">
+                      <span className="rounded-md bg-neutral-100 px-2 py-1 text-sm font-medium dark:bg-neutral-900">{r.accountName}</span>
                     </p>
                     <div className="mt-2">
                       <ReviewRowAssign

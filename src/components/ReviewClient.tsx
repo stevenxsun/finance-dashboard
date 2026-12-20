@@ -547,7 +547,7 @@ export default function ReviewClient({ items, categories, totals: initialTotals,
                   <p className="text-xs text-amber-700 dark:text-amber-400">single override</p>
                 )}
                 <div className="mt-2 flex items-center justify-between gap-3">
-                  <span className="text-xs text-neutral-500 dark:text-neutral-400">{tx.accountName}</span>
+                  <span className="min-w-0 truncate rounded-md bg-neutral-100 px-2 py-1 text-sm font-medium dark:bg-neutral-900">{tx.accountName}</span>
                   <button
                     onClick={() => applySingle(tx.id)}
                     disabled={busy || !categoryValid}
