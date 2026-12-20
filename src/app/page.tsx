@@ -184,7 +184,7 @@ export default async function OverviewPage({
             </p>
             <ul className="space-y-3 text-sm">
               {balances
-                .filter((b) => !filters.account || b.account.slug === filters.account)
+                .filter((b) => filters.account === "all" || b.account.slug === filters.account)
                 .map((b) => {
                   const change =
                     b.startBalanceCents === null || b.endBalanceCents === null
