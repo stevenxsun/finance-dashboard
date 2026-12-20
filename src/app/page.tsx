@@ -9,7 +9,7 @@ import {
   getDateRange,
   getFlowSeries,
   getFlowSummary,
-  getLatestBalances,
+  getPeriodBalances,
   type CategoryTotal,
 } from "@/lib/queries";
 
@@ -48,7 +48,7 @@ export default async function OverviewPage({
       // Full picture per flow; the operating toggle only dims the
       // mortgage/non-operating blocks below rather than hiding categories.
       getCategoryTotals({ ...filters, operatingOnly: false }),
-      getLatestBalances(),
+      from && to ? getPeriodBalances(from, to) : Promise.resolve([]),
     ]);
     const periodLabel =
       !filters.from && !filters.to
@@ -178,22 +178,48 @@ export default async function OverviewPage({
             </div>
           </section>
           <section className={blockClass}>
-            <h2 className="mb-2 font-semibold">Latest balances</h2>
+            <h2 className="mb-2 font-semibold">Account movement</h2>
+            <p className="mb-2 text-xs text-neutral-500 dark:text-neutral-400">
+              Balance at {from ?? "…"} → {to ?? "…"} ({periodLabel}). For cards, a fall means less owed.
+            </p>
             <ul className="space-y-3 text-sm">
-              {balances.map((b) => (
-                <li key={b.account.id} className="flex items-center justify-between gap-3">
-                  <span className="min-w-0">
-                    {b.account.name}
-                    <span className="block text-xs text-neutral-500 dark:text-neutral-400">
-                      {b.count.toLocaleString()} transactions · {b.minDate ?? "-"} to {b.maxDate ?? "-"}
-                    </span>
-                  </span>
-                  <span className="shrink-0 text-right font-semibold">
-                    {b.latestBalanceCents === null ? "-" : formatMoney(b.latestBalanceCents)}
-                    <span className="block text-xs font-normal whitespace-nowrap text-neutral-500 dark:text-neutral-400">{b.latestDate ?? ""}</span>
-                  </span>
-                </li>
-              ))}
+              {balances
+                .filter((b) => !filters.account || b.account.slug === filters.account)
+                .map((b) => {
+                  const change =
+                    b.startBalanceCents === null || b.endBalanceCents === null
+                      ? null
+                      : b.endBalanceCents - b.startBalanceCents;
+                  const favourable =
+                    change === null || change === 0
+                      ? null
+                      : b.account.kind === "credit-card"
+                        ? change < 0
+                        : change > 0;
+                  return (
+                    <li key={b.account.id} className="flex items-center justify-between gap-3">
+                      <span className="min-w-0">
+                        {b.account.name}
+                        <span className="block text-xs text-neutral-500 dark:text-neutral-400">
+                          {b.startBalanceCents === null ? "-" : formatMoney(b.startBalanceCents)} →{" "}
+                          {b.endBalanceCents === null ? "-" : formatMoney(b.endBalanceCents)}
+                        </span>
+                      </span>
+                      <span
+                        className={`shrink-0 text-right font-semibold whitespace-nowrap ${
+                          favourable === null
+                            ? "text-neutral-500 dark:text-neutral-400"
+                            : favourable
+                              ? "text-green-700 dark:text-green-400"
+                              : "text-red-600 dark:text-red-400"
+                        }`}
+                      >
+                        {change === null ? "-" : `${change > 0 ? "+" : change < 0 ? "−" : ""}${formatMoney(Math.abs(change))}`}
+                        <span className="block text-xs font-normal text-neutral-500 dark:text-neutral-400">change</span>
+                      </span>
+                    </li>
+                  );
+                })}
             </ul>
           </section>
         </div>
