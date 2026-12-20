@@ -116,7 +116,7 @@ export default function SettingsClient({ categories, rules }: { categories: Cate
         <ul className="space-y-1 text-sm">
           {categories.map((c) => (
             <li key={c.id} className="flex flex-wrap items-center gap-2 border-t border-neutral-100 py-1.5 dark:border-neutral-800">
-              <span className="min-w-56">{c.name}{c.isCustom ? " (custom)" : ""}</span>
+              <span className="min-w-0 basis-full sm:basis-auto sm:min-w-56">{c.name}{c.isCustom ? " (custom)" : ""}</span>
               <select
                 value={c.flowType}
                 disabled={busy}
@@ -183,9 +183,9 @@ export default function SettingsClient({ categories, rules }: { categories: Cate
         <h2 className="mb-2 font-semibold">Backup &amp; restore category edits</h2>
         <div className="flex flex-wrap items-center gap-3 text-sm">
           <a href="/api/export/overrides" className="rounded-md border border-neutral-300 px-3 py-1.5 dark:border-neutral-700">Export overrides JSON</a>
-          <label className="flex items-center gap-2">
+          <label className="flex min-w-0 flex-wrap items-center gap-2">
             <span>Import overrides JSON</span>
-            <input type="file" accept="application/json,.json" onChange={importOverrides} />
+            <input type="file" accept="application/json,.json" onChange={importOverrides} className="max-w-full" />
           </label>
         </div>
         <p className="mt-2 text-xs text-neutral-500 dark:text-neutral-400">The export contains custom categories, your manual merchant rules and single-transaction overrides (matched by source hash).</p>
