@@ -14,6 +14,7 @@ import {
 } from "@/lib/flow-types";
 import { formatMoney, formatSigned } from "@/lib/format";
 import { listCategories, listTransactions } from "@/lib/queries";
+import { merchantPatternKey } from "@/lib/merchant-pattern";
 import { parseSortDirection } from "@/lib/statement-order";
 
 export const dynamic = "force-dynamic";
@@ -160,7 +161,7 @@ export default async function TransactionsPage({
               </div>
               <p className="mt-1 [overflow-wrap:anywhere]">{r.description}</p>
               <p className="text-xs text-neutral-500 dark:text-neutral-400">
-                {r.merchant.trim().toLowerCase() !== r.description.trim().toLowerCase() ? r.merchant : ""}
+                {merchantPatternKey(r.merchant) !== merchantPatternKey(r.description) ? r.merchant : ""}
                 {r.hasSingleOverride ? " · single override" : ""}{" "}
                 <span className={`rounded-full border px-1.5 py-0.5 text-[10px] ${FLOW_TYPE_BADGE_CLASSES[r.flowType]}`}>
                   {FLOW_TYPE_SHORT_LABELS[r.flowType]}
