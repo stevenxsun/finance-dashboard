@@ -4,6 +4,7 @@ import { DatabaseNotConfiguredError } from "@/lib/db/client";
 import { parseFilters } from "@/lib/filter-params";
 import { formatMoney } from "@/lib/format";
 import { GRANULARITY_LABELS, chartGranularity, parseSeriesParam } from "@/lib/chart-series";
+import { summariseMovement } from "@/lib/movement";
 import {
   getCategoryTotals,
   getDateRange,
@@ -180,43 +181,67 @@ export default async function OverviewPage({
           <section className={blockClass}>
             <h2 className="mb-2 font-semibold">Account movement</h2>
             <p className="mb-2 text-xs text-neutral-500 dark:text-neutral-400">
-              Balance at {from ?? "…"} → {to ?? "…"} ({periodLabel}). For cards, a fall means less owed.
+              Balance at {from ?? "…"} → {to ?? "…"} ({periodLabel}). Net change is the balance
+              movement; for cards, a fall means less owed.
             </p>
-            <ul className="space-y-3 text-sm">
+            <ul className="space-y-4 text-sm">
               {balances
                 .filter((b) => filters.account === "all" || b.account.slug === filters.account)
                 .map((b) => {
-                  const change =
-                    b.startBalanceCents === null || b.endBalanceCents === null
-                      ? null
-                      : b.endBalanceCents - b.startBalanceCents;
-                  const favourable =
-                    change === null || change === 0
-                      ? null
-                      : b.account.kind === "credit-card"
-                        ? change < 0
-                        : change > 0;
+                  const movement = summariseMovement({
+                    kind: b.account.kind,
+                    startBalanceCents: b.startBalanceCents,
+                    endBalanceCents: b.endBalanceCents,
+                    creditsCents: b.creditsCents,
+                    debitsCents: b.debitsCents,
+                  });
+                  const net = movement.netChangeCents;
                   return (
-                    <li key={b.account.id} className="flex items-center justify-between gap-3">
-                      <span className="min-w-0">
+                    <li key={b.account.id}>
+                      <span className="block min-w-0">
                         {b.account.name}
                         <span className="block text-xs text-neutral-500 dark:text-neutral-400">
                           {b.startBalanceCents === null ? "-" : formatMoney(b.startBalanceCents)} →{" "}
                           {b.endBalanceCents === null ? "-" : formatMoney(b.endBalanceCents)}
                         </span>
                       </span>
-                      <span
-                        className={`shrink-0 text-right font-semibold whitespace-nowrap ${
-                          favourable === null
-                            ? "text-neutral-500 dark:text-neutral-400"
-                            : favourable
-                              ? "text-green-700 dark:text-green-400"
-                              : "text-red-600 dark:text-red-400"
-                        }`}
-                      >
-                        {change === null ? "-" : `${change > 0 ? "+" : change < 0 ? "−" : ""}${formatMoney(Math.abs(change))}`}
-                        <span className="block text-xs font-normal text-neutral-500 dark:text-neutral-400">change</span>
+                      <span className="mt-1 grid grid-cols-3 gap-2">
+                        <span className="min-w-0">
+                          <span className="block text-xs text-neutral-500 dark:text-neutral-400">Credits</span>
+                          <span className="block text-xs whitespace-nowrap tabular-nums sm:text-sm">
+                            {formatMoney(b.creditsCents)}
+                          </span>
+                        </span>
+                        <span className="min-w-0">
+                          <span className="block text-xs text-neutral-500 dark:text-neutral-400">Debits</span>
+                          <span className="block text-xs whitespace-nowrap tabular-nums sm:text-sm">
+                            {formatMoney(b.debitsCents)}
+                          </span>
+                        </span>
+                        <span className="min-w-0 text-right">
+                          <span className="block text-xs text-neutral-500 dark:text-neutral-400">Net change</span>
+                          <span
+                            className={`block text-xs font-semibold whitespace-nowrap tabular-nums sm:text-sm ${
+                              movement.favourable === null
+                                ? "text-neutral-500 dark:text-neutral-400"
+                                : movement.favourable
+                                  ? "text-green-700 dark:text-green-400"
+                                  : "text-red-600 dark:text-red-400"
+                            }`}
+                          >
+                            {net === null
+                              ? "-"
+                              : `${net > 0 ? "+" : net < 0 ? "−" : ""}${formatMoney(Math.abs(net))}`}
+                          </span>
+                        </span>
                       </span>
+                      {movement.gapCents !== null && movement.gapCents !== 0 && (
+                        <span className="mt-1 block text-xs text-neutral-500 dark:text-neutral-400">
+                          Statement gap: balances move {formatMoney(Math.abs(movement.gapCents))}{" "}
+                          {movement.gapCents > 0 ? "more" : "less"} than the recorded transactions
+                          explain.
+                        </span>
+                      )}
                     </li>
                   );
                 })}

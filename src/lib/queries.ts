@@ -381,10 +381,24 @@ export async function getPeriodBalances(from: string, to: string) {
         startBalanceCents = firstBalance - signed;
       }
     }
+    // Gross activity in the period, by transaction date (the same
+    // convention as every other period aggregate in the app).
+    let creditsCents = 0;
+    let debitsCents = 0;
+    let activityCount = 0;
+    for (const row of ordered) {
+      if (row.date < from || row.date > to) continue;
+      activityCount += 1;
+      if (row.isDebit) debitsCents += row.amountCents;
+      else creditsCents += row.amountCents;
+    }
     return {
       account: acct,
       startBalanceCents,
       endBalanceCents: lastOnOrBefore(to),
+      creditsCents,
+      debitsCents,
+      activityCount,
     };
   });
 }
