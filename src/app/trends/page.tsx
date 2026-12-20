@@ -126,18 +126,18 @@ export default async function TrendsPage({
                       <span className="font-semibold whitespace-nowrap">{formatMoney(t.netCents)}</span>
                     </span>
                   </div>
-                  <div className="mt-2 grid grid-cols-3 gap-2 text-center">
-                    <span className="min-w-0 rounded-md bg-neutral-100 px-1.5 py-1.5 dark:bg-neutral-900">
+                  <div className="mt-2 grid grid-cols-3 gap-1.5 text-center">
+                    <span className="min-w-0 rounded-md bg-neutral-100 px-1 py-1.5 dark:bg-neutral-900">
                       <span className="block text-xs text-neutral-500 dark:text-neutral-400">In</span>
-                      <span className="block truncate text-[13px] font-medium">{formatMoney(t.creditsCents)}</span>
+                      <span className="block text-xs font-medium whitespace-nowrap tabular-nums">{formatMoney(t.creditsCents)}</span>
                     </span>
-                    <span className="min-w-0 rounded-md bg-neutral-100 px-1.5 py-1.5 dark:bg-neutral-900">
+                    <span className="min-w-0 rounded-md bg-neutral-100 px-1 py-1.5 dark:bg-neutral-900">
                       <span className="block text-xs text-neutral-500 dark:text-neutral-400">Out</span>
-                      <span className="block truncate text-[13px] font-medium">{formatMoney(t.debitsCents)}</span>
+                      <span className="block text-xs font-medium whitespace-nowrap tabular-nums">{formatMoney(t.debitsCents)}</span>
                     </span>
-                    <span className="min-w-0 rounded-md bg-neutral-100 px-1.5 py-1.5 dark:bg-neutral-900">
+                    <span className="min-w-0 rounded-md bg-neutral-100 px-1 py-1.5 dark:bg-neutral-900">
                       <span className="block text-xs text-neutral-500 dark:text-neutral-400">Count</span>
-                      <span className="block truncate text-[13px] font-medium">{t.count}</span>
+                      <span className="block text-xs font-medium whitespace-nowrap tabular-nums">{t.count}</span>
                     </span>
                   </div>
                 </li>
