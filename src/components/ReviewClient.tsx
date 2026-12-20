@@ -533,7 +533,34 @@ export default function ReviewClient({ items, categories, totals: initialTotals,
           </div>
 
           {/* Transaction preview with single-row apply */}
-          <div className="mt-4 overflow-x-auto overscroll-x-contain rounded-md border border-neutral-200 dark:border-neutral-800">
+          <ul className="mt-4 space-y-2 sm:hidden">
+            {current.preview.map((tx) => (
+              <li key={tx.id} className="rounded-md border border-neutral-200 p-3 text-sm dark:border-neutral-800">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="text-xs whitespace-nowrap text-neutral-500 dark:text-neutral-400">{tx.date}</span>
+                  <span className={`font-semibold whitespace-nowrap ${tx.isDebit ? "text-red-600 dark:text-red-400" : "text-green-700 dark:text-green-400"}`}>
+                    {formatSigned(tx.amountCents, tx.isDebit)}
+                  </span>
+                </div>
+                <p className="mt-1 [overflow-wrap:anywhere]">{tx.description}</p>
+                {tx.hasSingleOverride && (
+                  <p className="text-xs text-amber-700 dark:text-amber-400">single override</p>
+                )}
+                <div className="mt-2 flex items-center justify-between gap-3">
+                  <span className="text-xs text-neutral-500 dark:text-neutral-400">{tx.accountName}</span>
+                  <button
+                    onClick={() => applySingle(tx.id)}
+                    disabled={busy || !categoryValid}
+                    title="Apply the chosen category to this transaction only"
+                    className="rounded-md border border-neutral-300 px-2 py-1 text-xs disabled:opacity-40 dark:border-neutral-700"
+                  >
+                    Only this
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+          <div className="mt-4 hidden overflow-x-auto overscroll-x-contain rounded-md border border-neutral-200 sm:block dark:border-neutral-800">
             <table className="w-full min-w-[560px] text-sm">
               <thead>
                 <tr className="bg-neutral-50 text-left text-neutral-500 dark:text-neutral-400 dark:bg-neutral-900">

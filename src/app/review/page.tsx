@@ -145,7 +145,34 @@ export default async function ReviewPage({
                 {txPage.total.toLocaleString()} uncategorised transaction(s), newest first. Assign a category per row
                 (single-transaction scope); use the merchant queue to clear a merchant in one go.
               </p>
-              <div className="overflow-x-auto rounded-lg border border-neutral-200 dark:border-neutral-800">
+              <ul className="space-y-2 sm:hidden">
+                {txPage.rows.map((r) => (
+                  <li key={r.id} className="rounded-lg border border-neutral-200 p-3 text-sm dark:border-neutral-800">
+                    <div className="flex items-baseline justify-between gap-3">
+                      <span className="text-xs whitespace-nowrap text-neutral-500 dark:text-neutral-400">{r.date}</span>
+                      <span className={`font-semibold whitespace-nowrap ${r.isDebit ? "text-red-600 dark:text-red-400" : "text-green-700 dark:text-green-400"}`}>
+                        {formatSigned(r.amountCents, r.isDebit)}
+                      </span>
+                    </div>
+                    <p className="mt-1 [overflow-wrap:anywhere]">{r.description}</p>
+                    <p className="text-xs text-neutral-500 dark:text-neutral-400">
+                      {r.merchant}{r.hasSingleOverride ? " · single override" : ""} · {r.accountName}
+                    </p>
+                    <div className="mt-2">
+                      <ReviewRowAssign
+                        transactionId={r.id}
+                        categories={categories}
+                        suggestionName={suggestionForMerchant(r.merchant)}
+                        isDebit={r.isDebit}
+                      />
+                    </div>
+                  </li>
+                ))}
+                {txPage.rows.length === 0 && (
+                  <li className="rounded-lg border border-neutral-200 px-3 py-6 text-center text-sm text-neutral-500 dark:border-neutral-800 dark:text-neutral-400">No uncategorised transactions on this page.</li>
+                )}
+              </ul>
+              <div className="hidden overflow-x-auto rounded-lg border border-neutral-200 sm:block dark:border-neutral-800">
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="bg-neutral-50 text-left text-neutral-500 dark:text-neutral-400 dark:bg-neutral-900">

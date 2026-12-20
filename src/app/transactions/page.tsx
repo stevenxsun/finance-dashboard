@@ -148,7 +148,47 @@ export default async function TransactionsPage({
           </span>
         </AutoSubmitForm>
 
-        <div className="overflow-x-auto rounded-lg border border-neutral-200 dark:border-neutral-800">
+        {/* Mobile: stacked cards, no sideways scrolling */}
+        <ul className="space-y-2 sm:hidden">
+          {rows.map((r) => (
+            <li key={r.id} className="rounded-lg border border-neutral-200 p-3 text-sm dark:border-neutral-800">
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="text-xs whitespace-nowrap text-neutral-500 dark:text-neutral-400">{r.date}</span>
+                <span className={`font-semibold whitespace-nowrap ${r.isDebit ? "text-red-600 dark:text-red-400" : "text-green-700 dark:text-green-400"}`}>
+                  {formatSigned(r.amountCents, r.isDebit)}
+                </span>
+              </div>
+              <p className="mt-1 [overflow-wrap:anywhere]">{r.description}</p>
+              <p className="text-xs text-neutral-500 dark:text-neutral-400">
+                {r.merchant}{r.hasSingleOverride ? " · single override" : ""}{" "}
+                <span className={`rounded-full border px-1.5 py-0.5 text-[10px] ${FLOW_TYPE_BADGE_CLASSES[r.flowType]}`}>
+                  {FLOW_TYPE_SHORT_LABELS[r.flowType]}
+                </span>
+              </p>
+              <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">
+                {r.accountName} · Balance{" "}
+                <span className={r.balanceSource === "computed" ? "italic" : ""}>
+                  {r.balanceAfterCents === null ? "-" : formatMoney(r.balanceAfterCents)}
+                </span>
+              </p>
+              <div className="mt-2">
+                <CategoryEditor
+                  transactionId={r.id}
+                  currentCategory={r.categoryName}
+                  originalCategory={r.originalCategoryName}
+                  categories={categoryNames}
+                  merchant={r.merchant}
+                  isDebit={r.isDebit}
+                />
+              </div>
+            </li>
+          ))}
+          {rows.length === 0 && (
+            <li className="rounded-lg border border-neutral-200 px-3 py-6 text-center text-sm text-neutral-500 dark:border-neutral-800 dark:text-neutral-400">No transactions match these filters.</li>
+          )}
+        </ul>
+
+        <div className="hidden overflow-x-auto rounded-lg border border-neutral-200 sm:block dark:border-neutral-800">
           <table className="w-full text-sm">
             <thead>
               <tr className="bg-neutral-50 text-left text-neutral-500 dark:text-neutral-400 dark:bg-neutral-900">

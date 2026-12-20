@@ -183,7 +183,24 @@ export default async function AccountsPage({
               </li>
             ))}
           </ul>
-          <div className="overflow-x-auto">
+          <ul className="space-y-2 sm:hidden">
+            {ledger.rows.map((r) => (
+              <li key={r.id} className="rounded-lg border border-neutral-200 p-3 text-sm dark:border-neutral-800">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="text-xs whitespace-nowrap text-neutral-500 dark:text-neutral-400">{r.date}</span>
+                  <span className="font-semibold whitespace-nowrap">{r.isDebit ? "-" : "+"}{formatMoney(r.amountCents)}</span>
+                </div>
+                <p className="mt-1 [overflow-wrap:anywhere]">{r.description}</p>
+                <p className="text-xs text-neutral-500 dark:text-neutral-400">
+                  {r.categoryName} · Balance{" "}
+                  <span className={r.balanceSource === "computed" ? "italic" : ""}>
+                    {r.balanceAfterCents === null ? "-" : formatMoney(r.balanceAfterCents)}
+                  </span>
+                </p>
+              </li>
+            ))}
+          </ul>
+          <div className="hidden overflow-x-auto sm:block">
             <table className="w-full text-sm">
               <thead><tr className="text-left text-neutral-500 dark:text-neutral-400"><th className="py-1">Date</th><th>Description</th><th>Category</th><th className="text-right">Amount</th><th className="text-right" title="Balance after this transaction (per account timeline)">Balance</th></tr></thead>
               <tbody>
