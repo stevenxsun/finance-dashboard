@@ -364,9 +364,26 @@ export async function getPeriodBalances(from: string, to: string) {
       }
       return found ? (timelines.balances.get(found.id)?.balanceAfterCents ?? null) : null;
     };
+    // Period start means the balance entering the period: the closing
+    // balance of the day before `from`. Before an account's first known
+    // transaction that is its opening balance (first balance minus the
+    // first transaction's signed amount).
+    const dayBefore = new Date(`${from}T00:00:00Z`);
+    dayBefore.setUTCDate(dayBefore.getUTCDate() - 1);
+    const startBound = dayBefore.toISOString().slice(0, 10);
+    let startBalanceCents = lastOnOrBefore(startBound);
+    if (startBalanceCents === null && ordered.length > 0) {
+      const first = ordered[0];
+      const firstBalance = timelines.balances.get(first.id)?.balanceAfterCents ?? null;
+      if (firstBalance !== null) {
+        const sign = acct.kind === "credit-card" ? 1 : -1;
+        const signed = first.isDebit ? sign * first.amountCents : -sign * first.amountCents;
+        startBalanceCents = firstBalance - signed;
+      }
+    }
     return {
       account: acct,
-      startBalanceCents: lastOnOrBefore(from),
+      startBalanceCents,
       endBalanceCents: lastOnOrBefore(to),
     };
   });
