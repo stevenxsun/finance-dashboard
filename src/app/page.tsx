@@ -198,10 +198,17 @@ export default async function OverviewPage({
                   const net = movement.netChangeCents;
                   return (
                     <li key={b.account.id}>
-                      <span className="block min-w-0">
-                        {b.account.name}
-                        <span className="block text-xs text-neutral-500 dark:text-neutral-400">
-                          {b.startBalanceCents === null ? "-" : formatMoney(b.startBalanceCents)} →{" "}
+                      <span className="block min-w-0 font-medium">{b.account.name}</span>
+                      <span className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-1 rounded bg-neutral-100 px-2 py-1.5 dark:bg-neutral-900">
+                        <span className="text-xs text-neutral-500 dark:text-neutral-400">Start</span>
+                        <span className="text-base font-semibold whitespace-nowrap tabular-nums sm:text-lg">
+                          {b.startBalanceCents === null ? "-" : formatMoney(b.startBalanceCents)}
+                        </span>
+                        <span aria-hidden="true" className="text-neutral-500 dark:text-neutral-400">
+                          →
+                        </span>
+                        <span className="text-xs text-neutral-500 dark:text-neutral-400">End</span>
+                        <span className="text-base font-semibold whitespace-nowrap tabular-nums sm:text-lg">
                           {b.endBalanceCents === null ? "-" : formatMoney(b.endBalanceCents)}
                         </span>
                       </span>
