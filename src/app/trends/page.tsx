@@ -119,7 +119,7 @@ export default async function TrendsPage({
                   <div className="flex items-baseline justify-between gap-3">
                     <span className="min-w-0">
                       <Link className="font-medium underline" href={txQs({ category: t.categoryId })}>{t.categoryName}</Link>{" "}
-                      <span className={`rounded-full border px-1.5 py-0.5 text-[10px] ${FLOW_TYPE_BADGE_CLASSES[t.flowType]}`}>{FLOW_TYPE_SHORT_LABELS[t.flowType]}</span>
+                      <span className={`rounded-full border px-1.5 py-0.5 text-[10px] whitespace-nowrap ${FLOW_TYPE_BADGE_CLASSES[t.flowType]}`}>{FLOW_TYPE_SHORT_LABELS[t.flowType]}</span>
                     </span>
                     <span className="text-right">
                       <span className="block text-xs text-neutral-500 dark:text-neutral-400">Net</span>
@@ -127,17 +127,17 @@ export default async function TrendsPage({
                     </span>
                   </div>
                   <div className="mt-2 grid grid-cols-3 gap-2 text-center">
-                    <span className="rounded-md bg-neutral-100 px-2 py-1.5 dark:bg-neutral-900">
+                    <span className="min-w-0 rounded-md bg-neutral-100 px-1.5 py-1.5 dark:bg-neutral-900">
                       <span className="block text-xs text-neutral-500 dark:text-neutral-400">In</span>
-                      <span className="font-medium whitespace-nowrap">{formatMoney(t.creditsCents)}</span>
+                      <span className="block truncate text-[13px] font-medium">{formatMoney(t.creditsCents)}</span>
                     </span>
-                    <span className="rounded-md bg-neutral-100 px-2 py-1.5 dark:bg-neutral-900">
+                    <span className="min-w-0 rounded-md bg-neutral-100 px-1.5 py-1.5 dark:bg-neutral-900">
                       <span className="block text-xs text-neutral-500 dark:text-neutral-400">Out</span>
-                      <span className="font-medium whitespace-nowrap">{formatMoney(t.debitsCents)}</span>
+                      <span className="block truncate text-[13px] font-medium">{formatMoney(t.debitsCents)}</span>
                     </span>
-                    <span className="rounded-md bg-neutral-100 px-2 py-1.5 dark:bg-neutral-900">
+                    <span className="min-w-0 rounded-md bg-neutral-100 px-1.5 py-1.5 dark:bg-neutral-900">
                       <span className="block text-xs text-neutral-500 dark:text-neutral-400">Count</span>
-                      <span className="font-medium whitespace-nowrap">{t.count}</span>
+                      <span className="block truncate text-[13px] font-medium">{t.count}</span>
                     </span>
                   </div>
                 </li>
