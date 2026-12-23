@@ -28,13 +28,13 @@ import type { CategoryTotal, MonthlyPoint } from "@/lib/queries";
 
 const COLORS = ["#2563eb", "#16a34a", "#dc2626", "#9333ea", "#ea580c", "#0891b2", "#ca8a04", "#db2777", "#4d7c0f", "#475569", "#7c3aed", "#0f766e"];
 
-const SERIES_STYLE: Record<ChartSeriesKey, { name: string; stroke: string }> = {
+const SERIES_STYLE: Record<ChartSeriesKey, { name: string; stroke: string; strokeWidth?: number }> = {
   earned: { name: "Earned", stroke: "#16a34a" },
   living: { name: "Living", stroke: "#dc2626" },
   mortgage: { name: "Mortgage", stroke: "#d97706" },
   card: { name: "Card payments", stroke: "#0284c7" },
   nonop: { name: "Non-op net", stroke: "#9333ea" },
-  netflow: { name: "Net cash flow", stroke: "#2563eb" },
+  netflow: { name: "Net cash flow", stroke: "#64748b", strokeWidth: 3 },
 };
 
 const moneyTick = (v: number) => `$${Math.round(v / 1000)}k`;
@@ -146,7 +146,7 @@ export function OverviewFlowChart({
                   type="monotone"
                   dataKey={SERIES_STYLE[key].name}
                   stroke={SERIES_STYLE[key].stroke}
-                  strokeWidth={2}
+                  strokeWidth={SERIES_STYLE[key].strokeWidth ?? 2}
                   dot={showDots ? { r: 3 } : false}
                 />
               ))}
