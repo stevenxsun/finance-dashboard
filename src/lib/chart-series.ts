@@ -160,7 +160,7 @@ export function fillFlowSeries(
 // Chart series selection (`series` URL param)
 // ---------------------------------------------------------------------------
 
-export const CHART_SERIES = ["earned", "living", "mortgage", "card", "nonop"] as const;
+export const CHART_SERIES = ["earned", "living", "mortgage", "card", "nonop", "netflow"] as const;
 export type ChartSeriesKey = (typeof CHART_SERIES)[number];
 
 export const CHART_SERIES_LABELS: Record<ChartSeriesKey, string> = {
@@ -169,6 +169,7 @@ export const CHART_SERIES_LABELS: Record<ChartSeriesKey, string> = {
   mortgage: "Mortgage",
   card: "Card payments",
   nonop: "Non-op net",
+  netflow: "Net cash flow",
 };
 
 /** Non-operating is excluded from the chart by default. */
@@ -203,4 +204,22 @@ export function serializeSeriesParam(series: ChartSeriesKey[]): string | null {
 /** Operating mode forces the non-operating and card-payment series off. */
 export function effectiveSeries(series: ChartSeriesKey[], operating: boolean): ChartSeriesKey[] {
   return operating ? series.filter((k) => k !== "nonop" && k !== "card") : series;
+}
+
+/**
+ * Net cash flow for a bucket, over the selected component series only:
+ * earned − living − mortgage − card payments + non-op net, omitting any
+ * component that is not selected. The netflow key itself is ignored.
+ */
+export function netCashFlowCents(
+  point: Pick<FlowBucketRow, "earnedCents" | "livingCents" | "mortgageCents" | "cardCents" | "nonOperatingNetCents">,
+  selected: ChartSeriesKey[],
+): number {
+  let total = 0;
+  if (selected.includes("earned")) total += point.earnedCents;
+  if (selected.includes("living")) total -= point.livingCents;
+  if (selected.includes("mortgage")) total -= point.mortgageCents;
+  if (selected.includes("card")) total -= point.cardCents;
+  if (selected.includes("nonop")) total += point.nonOperatingNetCents;
+  return total;
 }

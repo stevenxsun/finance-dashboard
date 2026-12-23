@@ -19,6 +19,7 @@ import {
   CHART_SERIES,
   CHART_SERIES_LABELS,
   effectiveSeries,
+  netCashFlowCents,
   serializeSeriesParam,
   type ChartGranularity,
   type ChartSeriesKey,
@@ -33,12 +34,13 @@ const SERIES_STYLE: Record<ChartSeriesKey, { name: string; stroke: string }> = {
   mortgage: { name: "Mortgage", stroke: "#d97706" },
   card: { name: "Card payments", stroke: "#0284c7" },
   nonop: { name: "Non-op net", stroke: "#9333ea" },
+  netflow: { name: "Net cash flow", stroke: "#2563eb" },
 };
 
 const moneyTick = (v: number) => `$${Math.round(v / 1000)}k`;
 const moneyTooltip = (value: unknown) => formatMoney(Math.round(Number(value) * 100));
 
-function seriesValue(key: ChartSeriesKey, d: MonthlyPoint): number {
+function seriesValue(key: ChartSeriesKey, d: MonthlyPoint, active: ChartSeriesKey[]): number {
   switch (key) {
     case "earned":
       return d.earnedCents / 100;
@@ -50,6 +52,8 @@ function seriesValue(key: ChartSeriesKey, d: MonthlyPoint): number {
       return d.cardCents / 100;
     case "nonop":
       return d.nonOperatingNetCents / 100;
+    case "netflow":
+      return netCashFlowCents(d, active) / 100;
   }
 }
 
@@ -87,7 +91,7 @@ export function OverviewFlowChart({
 
   const chartData = data.map((d) => {
     const point: Record<string, string | number> = { label: d.label };
-    for (const key of active) point[SERIES_STYLE[key].name] = seriesValue(key, d);
+    for (const key of active) point[SERIES_STYLE[key].name] = seriesValue(key, d, active);
     return point;
   });
   const showDots = granularity === "year";

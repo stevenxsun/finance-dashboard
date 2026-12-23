@@ -6,6 +6,7 @@ import {
   effectiveSeries,
   enumerateBuckets,
   fillFlowSeries,
+  netCashFlowCents,
   parseSeriesParam,
   serializeSeriesParam,
   spanMonths,
@@ -131,5 +132,25 @@ describe("series param", () => {
     const selected = parseSeriesParam("earned,living,mortgage,card,nonop");
     expect(effectiveSeries(selected, true)).toEqual(["earned", "living", "mortgage"]);
     expect(effectiveSeries(selected, false)).toEqual(selected);
+  });
+});
+
+describe("netCashFlowCents", () => {
+  const point = {
+    earnedCents: 1000,
+    livingCents: 400,
+    mortgageCents: 250,
+    cardCents: 300,
+    nonOperatingNetCents: -50,
+  };
+  it("sums selected components with their signs", () => {
+    expect(netCashFlowCents(point, ["earned", "living", "mortgage", "card", "nonop", "netflow"])).toBe(
+      1000 - 400 - 250 - 300 - 50,
+    );
+  });
+  it("omits unselected components", () => {
+    expect(netCashFlowCents(point, ["earned", "living", "netflow"])).toBe(600);
+    expect(netCashFlowCents(point, ["netflow"])).toBe(0);
+    expect(netCashFlowCents(point, [])).toBe(0);
   });
 });

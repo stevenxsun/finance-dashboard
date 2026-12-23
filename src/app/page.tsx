@@ -163,7 +163,7 @@ export default async function OverviewPage({
         </div>
 
         <section className={blockClass}>
-          <h2 className="font-semibold">Earned, living &amp; mortgage over time</h2>
+          <h2 className="font-semibold">Cash flow over time</h2>
           <p className="mb-2 text-xs text-neutral-500 dark:text-neutral-400">
             {GRANULARITY_LABELS[granularity]} · {periodLabel}
           </p>
