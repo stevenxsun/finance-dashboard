@@ -83,8 +83,8 @@ describe("enumerateBuckets / fillFlowSeries", () => {
   it("zero-fills gaps and computes surplus per bucket", () => {
     const points = fillFlowSeries(
       [
-        { bucket: "2025-01", earnedCents: 1000, livingCents: 400, mortgageCents: 250, nonOperatingNetCents: -50 },
-        { bucket: "2025-03", earnedCents: 0, livingCents: 100, mortgageCents: 0, nonOperatingNetCents: 0 },
+        { bucket: "2025-01", earnedCents: 1000, livingCents: 400, mortgageCents: 250, cardCents: 300, nonOperatingNetCents: -50 },
+        { bucket: "2025-03", earnedCents: 0, livingCents: 100, mortgageCents: 0, cardCents: 0, nonOperatingNetCents: 0 },
       ],
       "2025-01-01",
       "2025-03-31",
@@ -121,14 +121,14 @@ describe("series param", () => {
 
   it("serialises defaults as absent and round-trips others", () => {
     expect(serializeSeriesParam(DEFAULT_CHART_SERIES)).toBeNull();
-    expect(serializeSeriesParam(["mortgage", "earned", "living"])).toBeNull(); // same set, canonicalised
+    expect(serializeSeriesParam(["mortgage", "earned", "living", "card"])).toBeNull(); // same set, canonicalised
     expect(serializeSeriesParam(["earned", "living", "mortgage", "nonop"])).toBe("earned,living,mortgage,nonop");
     expect(serializeSeriesParam(["earned"])).toBe("earned");
     expect(parseSeriesParam(serializeSeriesParam(["earned", "nonop"]) ?? undefined)).toEqual(["earned", "nonop"]);
   });
 
   it("operating mode forces non-op off without mutating the selection", () => {
-    const selected = parseSeriesParam("earned,living,mortgage,nonop");
+    const selected = parseSeriesParam("earned,living,mortgage,card,nonop");
     expect(effectiveSeries(selected, true)).toEqual(["earned", "living", "mortgage"]);
     expect(effectiveSeries(selected, false)).toEqual(selected);
   });

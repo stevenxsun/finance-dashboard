@@ -93,6 +93,7 @@ const flowSums = {
   mortgageDebits: sql<number>`COALESCE(SUM(CASE WHEN ${categories.flowType} = 'mortgage' AND ${transactions.isDebit} THEN ${transactions.amountCents} ELSE 0 END),0)::bigint`,
   nonOpCredits: sql<number>`COALESCE(SUM(CASE WHEN ${categories.flowType} = 'non_operating' AND NOT ${transactions.isDebit} THEN ${transactions.amountCents} ELSE 0 END),0)::bigint`,
   nonOpDebits: sql<number>`COALESCE(SUM(CASE WHEN ${categories.flowType} = 'non_operating' AND ${transactions.isDebit} THEN ${transactions.amountCents} ELSE 0 END),0)::bigint`,
+  internalDebits: sql<number>`COALESCE(SUM(CASE WHEN ${categories.flowType} = 'internal' AND ${transactions.isDebit} THEN ${transactions.amountCents} ELSE 0 END),0)::bigint`,
 };
 
 function toBucketRow(bucket: string, r: Record<string, unknown>): FlowBucketRow {
@@ -101,6 +102,7 @@ function toBucketRow(bucket: string, r: Record<string, unknown>): FlowBucketRow 
     earnedCents: Number(r.earnedCredits) - Number(r.earnedDebits),
     livingCents: Number(r.livingDebits) - Number(r.livingCredits),
     mortgageCents: Number(r.mortgageDebits) - Number(r.mortgageCredits),
+    cardCents: Number(r.internalDebits),
     nonOperatingNetCents: Number(r.nonOpCredits) - Number(r.nonOpDebits),
   };
 }

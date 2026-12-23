@@ -31,6 +31,7 @@ const SERIES_STYLE: Record<ChartSeriesKey, { name: string; stroke: string }> = {
   earned: { name: "Earned", stroke: "#16a34a" },
   living: { name: "Living", stroke: "#dc2626" },
   mortgage: { name: "Mortgage", stroke: "#d97706" },
+  card: { name: "Card payments", stroke: "#0284c7" },
   nonop: { name: "Non-op net", stroke: "#9333ea" },
 };
 
@@ -45,6 +46,8 @@ function seriesValue(key: ChartSeriesKey, d: MonthlyPoint): number {
       return d.livingCents / 100;
     case "mortgage":
       return d.mortgageCents / 100;
+    case "card":
+      return d.cardCents / 100;
     case "nonop":
       return d.nonOperatingNetCents / 100;
   }
@@ -72,7 +75,7 @@ export function OverviewFlowChart({
   const active = effectiveSeries(series, operating);
 
   function toggle(key: ChartSeriesKey) {
-    if (operating && key === "nonop") return;
+    if (operating && (key === "nonop" || key === "card")) return;
     const next = series.includes(key) ? series.filter((k) => k !== key) : [...series, key];
     const params = new URLSearchParams(searchParams.toString());
     const serialized = serializeSeriesParam(next);
@@ -94,7 +97,7 @@ export function OverviewFlowChart({
       <div className="mb-3 flex flex-wrap items-center gap-1.5" role="group" aria-label="Chart series">
         {CHART_SERIES.map((key) => {
           const on = active.includes(key);
-          const forcedOff = operating && key === "nonop";
+          const forcedOff = operating && (key === "nonop" || key === "card");
           return (
             <button
               key={key}
@@ -118,7 +121,7 @@ export function OverviewFlowChart({
             </button>
           );
         })}
-        {operating && <span className="text-xs text-neutral-500 dark:text-neutral-400">Non-op excluded by Operating filter</span>}
+        {operating && <span className="text-xs text-neutral-500 dark:text-neutral-400">Non-op and card payments excluded by Operating filter</span>}
       </div>
       {chartData.length === 0 ? (
         <p className="text-sm text-neutral-500 dark:text-neutral-400">No data for this period.</p>

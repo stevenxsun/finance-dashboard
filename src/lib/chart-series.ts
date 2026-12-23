@@ -109,6 +109,8 @@ export interface FlowBucketRow {
   earnedCents: number;
   livingCents: number;
   mortgageCents: number;
+  /** Card repayments paid from bank accounts (internal debits). */
+  cardCents: number;
   nonOperatingNetCents: number;
 }
 
@@ -144,6 +146,7 @@ export function fillFlowSeries(
       earnedCents: earned,
       livingCents: living,
       mortgageCents: r?.mortgageCents ?? 0,
+      cardCents: r?.cardCents ?? 0,
       nonOperatingNetCents: r?.nonOperatingNetCents ?? 0,
       netCents: earned - living,
       month: bucket,
@@ -157,18 +160,19 @@ export function fillFlowSeries(
 // Chart series selection (`series` URL param)
 // ---------------------------------------------------------------------------
 
-export const CHART_SERIES = ["earned", "living", "mortgage", "nonop"] as const;
+export const CHART_SERIES = ["earned", "living", "mortgage", "card", "nonop"] as const;
 export type ChartSeriesKey = (typeof CHART_SERIES)[number];
 
 export const CHART_SERIES_LABELS: Record<ChartSeriesKey, string> = {
   earned: "Earned",
   living: "Living",
   mortgage: "Mortgage",
+  card: "Card payments",
   nonop: "Non-op net",
 };
 
 /** Non-operating is excluded from the chart by default. */
-export const DEFAULT_CHART_SERIES: ChartSeriesKey[] = ["earned", "living", "mortgage"];
+export const DEFAULT_CHART_SERIES: ChartSeriesKey[] = ["earned", "living", "mortgage", "card"];
 
 function isChartSeriesKey(value: string): value is ChartSeriesKey {
   return (CHART_SERIES as readonly string[]).includes(value);
@@ -196,7 +200,7 @@ export function serializeSeriesParam(series: ChartSeriesKey[]): string | null {
   return isDefault ? null : ordered.join(",");
 }
 
-/** Operating mode forces the non-operating series off. */
+/** Operating mode forces the non-operating and card-payment series off. */
 export function effectiveSeries(series: ChartSeriesKey[], operating: boolean): ChartSeriesKey[] {
-  return operating ? series.filter((k) => k !== "nonop") : series;
+  return operating ? series.filter((k) => k !== "nonop" && k !== "card") : series;
 }
