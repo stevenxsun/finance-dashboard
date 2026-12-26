@@ -3,8 +3,9 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { FLOW_TYPES, FLOW_TYPE_LABELS, allowedDirectionForCategory, directionLabel, type FlowType } from "@/lib/flow-types";
+import { directionConflictCount, isProtectedCategory } from "@/lib/category-delete";
 
-interface Category { id: string; name: string; isCustom: boolean; flowType: FlowType }
+interface Category { id: string; name: string; isCustom: boolean; flowType: FlowType; debitCount: number; creditCount: number; ruleCount: number }
 interface Rule { id: string; merchantKey: string; isPattern: boolean; source: string; accountName: string; categoryName: string }
 
 export default function SettingsClient({ categories, rules }: { categories: Category[]; rules: Rule[] }) {
@@ -17,6 +18,8 @@ export default function SettingsClient({ categories, rules }: { categories: Cate
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [message, setMessage] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [reassignToId, setReassignToId] = useState<string>("");
   const [busy, setBusy] = useState(false);
 
   async function call(url: string, init: RequestInit, success: string) {
@@ -52,6 +55,32 @@ export default function SettingsClient({ categories, rules }: { categories: Cate
     const name = renames[id]?.trim();
     if (!name) return;
     await call("/api/categories", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, name }) }, "Category renamed.");
+  }
+
+  async function deleteCategory(category: Category) {
+    const target = categories.find((c) => c.id === reassignToId);
+    if (!target) return;
+    setBusy(true);
+    setMessage(null);
+    const res = await fetch("/api/categories", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: category.id, reassignToId: target.id }),
+    });
+    const body = await res.json().catch(() => ({}));
+    setBusy(false);
+    if (!res.ok) {
+      setMessage(body.error ?? "Request failed");
+      return;
+    }
+    setDeletingId(null);
+    setMessage(
+      `Deleted "${body.deleted}": moved ${body.movedTransactions} transaction(s) and ${body.movedRules} rule(s) to "${target.name}".` +
+        (body.directionConflicts > 0
+          ? ` ${body.directionConflicts} moved row(s) break the direction rules for "${target.name}" — find them via Review or Transactions filters.`
+          : ""),
+    );
+    router.refresh();
   }
 
   async function deleteRule(id: string) {
@@ -137,6 +166,54 @@ export default function SettingsClient({ categories, rules }: { categories: Cate
                 className="rounded-md border border-neutral-300 px-2 py-1 text-sm dark:border-neutral-700 dark:bg-neutral-900"
               />
               <button onClick={() => renameCategory(c.id)} disabled={busy} className="rounded-md border border-neutral-300 px-2 py-1 text-xs dark:border-neutral-700">Rename</button>
+              {!isProtectedCategory(c.name) && deletingId !== c.id && (
+                <button
+                  onClick={() => {
+                    setDeletingId(c.id);
+                    setReassignToId(categories.find((t) => t.name === "Uncategorised")?.id ?? "");
+                  }}
+                  disabled={busy}
+                  className="rounded-md border border-red-300 px-2 py-1 text-xs text-red-700 dark:border-red-800 dark:text-red-400"
+                >
+                  Delete
+                </button>
+              )}
+              {deletingId === c.id && (
+                <span className="flex basis-full flex-wrap items-center gap-2 rounded-md border border-red-300 p-2 text-xs dark:border-red-800">
+                  <span>
+                    Delete &ldquo;{c.name}&rdquo;? Its {(c.debitCount + c.creditCount).toLocaleString()} transaction(s) and{" "}
+                    {c.ruleCount.toLocaleString()} rule(s) move to:
+                  </span>
+                  <select
+                    value={reassignToId}
+                    onChange={(e) => setReassignToId(e.target.value)}
+                    className="rounded-md border border-neutral-300 px-2 py-1 text-sm dark:border-neutral-700 dark:bg-neutral-900"
+                  >
+                    {categories
+                      .filter((t) => t.id !== c.id)
+                      .map((t) => (
+                        <option key={t.id} value={t.id}>{t.name}</option>
+                      ))}
+                  </select>
+                  {(() => {
+                    const target = categories.find((t) => t.id === reassignToId);
+                    const conflicts = target
+                      ? directionConflictCount({ targetName: target.name, targetFlowType: target.flowType, debitCount: c.debitCount, creditCount: c.creditCount })
+                      : 0;
+                    return conflicts > 0 ? (
+                      <span className="text-amber-700 dark:text-amber-400">
+                        {conflicts.toLocaleString()} row(s) would break the direction rules for that category.
+                      </span>
+                    ) : null;
+                  })()}
+                  <button onClick={() => deleteCategory(c)} disabled={busy || !reassignToId} className="rounded-md bg-red-700 px-2 py-1 text-xs text-white disabled:opacity-50">
+                    Confirm delete
+                  </button>
+                  <button onClick={() => setDeletingId(null)} disabled={busy} className="rounded-md border border-neutral-300 px-2 py-1 text-xs dark:border-neutral-700">
+                    Cancel
+                  </button>
+                </span>
+              )}
             </li>
           ))}
         </ul>
@@ -145,7 +222,8 @@ export default function SettingsClient({ categories, rules }: { categories: Cate
           transfers, loans), or internal (excluded). Change it here to move a whole category between the Overview blocks;
           use Transactions category edits for individual items. Renaming updates the name everywhere; transactions keep
           their assignment. The two system categories (card repayments, refunds) cannot be renamed, but their flow type
-          can be changed.
+          can be changed. Deleting a category moves its transactions and rules to a category you choose; the system
+          categories and Uncategorised cannot be deleted.
         </p>
       </section>
 

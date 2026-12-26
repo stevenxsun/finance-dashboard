@@ -3,10 +3,11 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { apiError } from "@/lib/api-helpers";
 import { getDb } from "@/lib/db/client";
-import { categories, transactions } from "@/lib/db/schema";
+import { categories, categoryEdits, merchantRules, transactions } from "@/lib/db/schema";
 import { getOrCreateCategory } from "@/lib/edits";
 import { FLOW_TYPES } from "@/lib/flow-types";
 import { INTERNAL_CATEGORY, REFUNDS_CATEGORY } from "@/lib/holistic";
+import { directionConflictCount, validateCategoryDelete } from "@/lib/category-delete";
 
 const flowTypeSchema = z.enum(FLOW_TYPES);
 const createSchema = z.object({ name: z.string().min(1).max(200), flowType: flowTypeSchema.optional() });
@@ -61,6 +62,67 @@ export async function PATCH(request: NextRequest) {
         .where(eq(transactions.categoryId, parsed.data.id));
     }
     return NextResponse.json({ ok: true });
+  } catch (error) {
+    return apiError(error);
+  }
+}
+
+const deleteSchema = z.object({ id: z.string().uuid(), reassignToId: z.string().uuid() });
+
+/**
+ * Delete a category, moving its transactions and merchant rules to the
+ * chosen target category first. Historical edit references are repointed
+ * to the target so the audit log survives. System categories are
+ * protected. Direction conflicts created by the move are reported, not
+ * blocked — the owner chose the target explicitly.
+ */
+export async function DELETE(request: NextRequest) {
+  try {
+    const parsed = deleteSchema.safeParse(await request.json().catch(() => null));
+    if (!parsed.success) return NextResponse.json({ error: "Invalid category delete" }, { status: 400 });
+    const db = getDb();
+    const [category] = await db.select().from(categories).where(eq(categories.id, parsed.data.id)).limit(1);
+    if (!category) return NextResponse.json({ error: "Category not found" }, { status: 404 });
+    const [target] = await db.select().from(categories).where(eq(categories.id, parsed.data.reassignToId)).limit(1);
+    if (!target) return NextResponse.json({ error: "Target category not found" }, { status: 404 });
+    const invalid = validateCategoryDelete({
+      categoryName: category.name,
+      targetName: target.name,
+      sameCategory: category.id === target.id,
+    });
+    if (invalid) return NextResponse.json({ error: invalid }, { status: 400 });
+
+    const moved = await db
+      .update(transactions)
+      .set({ categoryId: target.id, isInternal: target.flowType === "internal", updatedAt: new Date() })
+      .where(eq(transactions.categoryId, category.id))
+      .returning({ id: transactions.id, isDebit: transactions.isDebit });
+    await db
+      .update(transactions)
+      .set({ originalCategoryId: target.id })
+      .where(eq(transactions.originalCategoryId, category.id));
+    const movedRules = await db
+      .update(merchantRules)
+      .set({ categoryId: target.id })
+      .where(eq(merchantRules.categoryId, category.id))
+      .returning({ id: merchantRules.id });
+    await db.update(categoryEdits).set({ prevCategoryId: target.id }).where(eq(categoryEdits.prevCategoryId, category.id));
+    await db.update(categoryEdits).set({ newCategoryId: target.id }).where(eq(categoryEdits.newCategoryId, category.id));
+    await db.delete(categories).where(eq(categories.id, category.id));
+
+    const debitCount = moved.filter((t) => t.isDebit).length;
+    return NextResponse.json({
+      ok: true,
+      deleted: category.name,
+      movedTransactions: moved.length,
+      movedRules: movedRules.length,
+      directionConflicts: directionConflictCount({
+        targetName: target.name,
+        targetFlowType: target.flowType,
+        debitCount,
+        creditCount: moved.length - debitCount,
+      }),
+    });
   } catch (error) {
     return apiError(error);
   }
